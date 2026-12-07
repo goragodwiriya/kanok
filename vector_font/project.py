@@ -17,6 +17,21 @@ from pathlib import Path
 
 CLASS_NAME = re.compile(r'^[A-Za-z0-9_-]+$')
 MAX_CODE = 0x10FFFF
+FIRST_CODE = 0xE900          # codepoint แรกที่ IcoMoon ใช้
+PUA_END = 0xF8FF             # ท้าย Private Use Area ของ BMP
+PUA_A = 0xF0000              # Supplementary PUA-A ใช้ต่อเมื่อ BMP เต็ม
+META_KEY = 'vectorFont'      # ข้อมูลของโปรแกรมนี้ใน selection.json (IcoMoon ไม่ใช้)
+
+
+def fmt(v: float) -> str:
+    """ตัวเลขทศนิยมไม่เกิน 3 ตำแหน่ง ไม่มีศูนย์ต่อท้าย (แบบที่ IcoMoon เขียนใน path)"""
+    s = f'{v:.3f}'.rstrip('0').rstrip('.')
+    return '0' if s in ('-0', '') else s
+
+
+def is_pua(code: int) -> bool:
+    """อยู่ในช่วงที่โปรแกรมนี้แจก codepoint ให้ไอคอนใหม่"""
+    return FIRST_CODE <= code <= PUA_END or PUA_A <= code <= 0xFFFFD
 
 
 @dataclass(frozen=True)
@@ -82,6 +97,25 @@ class Project:
         path = Path(path)
         return cls(json.loads(path.read_text(encoding='utf-8')), path)
 
+    @classmethod
+    def new(cls, family: str, prefix: str = 'icon-', em: int = 1024, baseline: float = 6.25) -> Project:
+        """ชุดไอคอนใหม่ว่าง ๆ ในรูปแบบที่ IcoMoon เปิดได้"""
+        return cls({
+            'IcoMoonType': 'selection',
+            'icons': [],
+            'height': 1024,
+            'metadata': {'name': family},
+            'preferences': {
+                'showGlyphs': True, 'showCodes': True, 'gridSize': 16,
+                'fontPref': {'prefix': prefix, 'metadata': {'fontFamily': family},
+                             'metrics': {'emSize': em, 'baseline': baseline, 'whitespace': 50},
+                             'embed': False},
+                'imagePref': {'prefix': prefix, 'png': True, 'useClassSelector': True,
+                              'color': 0, 'bgColor': 16777215, 'classSelector': '.icon'},
+                'historySize': 100,
+            },
+        })
+
     def save(self, path: str | Path | None = None) -> Path:
         """บันทึกแบบ JSON บรรทัดเดียวเหมือนที่ IcoMoon เขียน"""
         path = Path(path or self.path)
@@ -128,6 +162,72 @@ class Project:
         m = self.metrics
         unit = m.em / grid
         return math.floor(m.descent / unit + 0.5) * unit - m.descent
+
+    def next_code(self) -> int:
+        """codepoint ถัดไปสำหรับไอคอนใหม่ — ต่อจากค่าสูงสุดที่เคยใช้ ไม่เอาของที่ลบไปแล้วกลับมาใช้
+
+        จำค่าสูงสุดไว้ใน selection.json (คีย์ vectorFont) เพราะถ้าลบไอคอนตัวท้ายไป ค่าสูงสุดในไฟล์จะลดลง
+        """
+        used = [i.code for i in self.icons if is_pua(i.code)]
+        code = max([FIRST_CODE - 1, *used, self.raw.get(META_KEY, {}).get('lastCode', 0)]) + 1
+        if PUA_END < code < PUA_A:
+            code = PUA_A
+        return code
+
+    def add_icons(self, items, keep_codes: bool = False) -> list[tuple[Icon, list[str]]]:
+        """เพิ่มไอคอนที่นำเข้า (importer.Imported) ต่อท้ายชุด — คืน [(ไอคอน, หมายเหตุ)]
+
+        keep_codes: ใช้ codepoint จากต้นทาง (เช่น นำเข้าฟอนต์ทั้งชุดเป็นชุดใหม่) ถ้าชนกับของเดิมจะได้ค่าใหม่แทน
+        ชื่อที่ชนกับของเดิมจะต่อท้าย -2, -3, ...
+        """
+        codes = {i.code for i in self.icons}
+        taken = {n for i in self.icons for n in i.names}
+        raws = self.raw['icons']
+        next_id = max([-1, *(r.get('properties', {}).get('id', -1) for r in raws)]) + 1
+        next_order = max([0, *(r.get('properties', {}).get('order', 0) for r in raws)]) + 1
+        set_id = raws[0].get('setId', 0) if raws else 0
+        meta = self.raw.setdefault(META_KEY, {})
+        added = []
+        for item in items:
+            notes = list(item.warnings)
+            names = []
+            for wanted in [item.name, *item.aliases]:
+                name, n = wanted, 1
+                while name in taken or name in names:
+                    n += 1
+                    name = f'{wanted}-{n}'
+                if name != wanted:
+                    notes.append(f'ชื่อ "{wanted}" ซ้ำ ใช้ "{name}" แทน')
+                names.append(name)
+            if keep_codes and item.code is not None and item.code not in codes:
+                code = item.code
+            else:
+                code = self.next_code()
+                if keep_codes and item.code is not None:
+                    notes.append(f'codepoint {item.code:#x} ซ้ำ ใช้ {code:#x} แทน')
+            if is_pua(code):
+                meta['lastCode'] = max(meta.get('lastCode', 0), code)
+            codes.add(code)
+            taken.update(names)
+
+            entry = {
+                'icon': {'paths': item.paths, 'attrs': [{} for _ in item.paths],
+                         'isMulticolor': False, 'isMulticolor2': False,
+                         'grid': item.grid, 'tags': item.tags or [names[0]]},
+                'attrs': [{} for _ in item.paths],
+                'properties': {'order': next_order, 'id': next_id, 'name': ', '.join(names),
+                               'prevSize': 32, 'code': code},
+                'setIdx': 0, 'setId': set_id, 'iconIdx': len(raws),
+            }
+            if abs(item.width - self.height) > 1e-6:
+                entry['icon']['width'] = item.width
+            if item.source:
+                entry[META_KEY] = {'source': item.source}
+            raws.append(entry)
+            next_id += 1
+            next_order += 1
+            added.append((Icon(entry, self.height), notes))
+        return added
 
     def validate(self) -> list[str]:
         """ปัญหาที่ทำให้ build ไม่ได้หรือได้ฟอนต์ผิด — ว่าง = ใช้ได้"""

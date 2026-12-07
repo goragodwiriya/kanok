@@ -1,10 +1,14 @@
 """คำสั่ง vector-font
 
-  vector-font info   <selection.json>
-  vector-font build  <selection.json> [-o output] [--font-url fonts/]
-  vector-font verify <selection.json> --ref-font <ttf> [--ref-css fonts.css] [--uses-css x.css ...] [-o output]
+  vector-font info    <selection.json>
+  vector-font new     <selection.json> --family <ชื่อ> [--prefix icon-]
+  vector-font add     <selection.json> <แหล่ง...> -o <selection.json> [--keep-codes] [--names-css x.css]
+  vector-font preview <selection.json> [-o preview.html]
+  vector-font build   <selection.json> [-o output] [--font-url fonts/]
+  vector-font verify  <selection.json> --ref-font <ttf> [--ref-css fonts.css] [--uses-css x.css ...] [-o output]
 
 build เขียนผลลงโฟลเดอร์ output เท่านั้น ไม่แตะโปรเจ็คที่ใช้ฟอนต์
+add เขียนผลลงไฟล์ที่ระบุใน -o เสมอ (ไม่เขียนทับต้นฉบับโดยไม่ตั้งใจ — จะเขียนทับให้ใส่ -o เป็นไฟล์เดิม)
 การนำไปใช้จริง (คัดลอกเข้า adminframework + sync) เป็นขั้นตอนแยกที่ต้องสั่งเอง
 """
 from __future__ import annotations
@@ -12,8 +16,9 @@ from __future__ import annotations
 import argparse
 import collections
 import sys
+from pathlib import Path
 
-from . import __version__, build
+from . import __version__, build, preview
 from .project import Project
 from .verify import verify
 
@@ -36,6 +41,55 @@ def cmd_info(args) -> int:
     for issue in issues:
         print(f'  - {issue}')
     return 1 if issues else 0
+
+
+def cmd_new(args) -> int:
+    out = Path(args.selection)
+    if out.exists():
+        print(f'ผิดพลาด: มีไฟล์ {out} อยู่แล้ว', file=sys.stderr)
+        return 2
+    Project.new(args.family, args.prefix, args.em, args.baseline).save(out)
+    print(out)
+    return 0
+
+
+def cmd_add(args) -> int:
+    from .importer import import_sources     # ต้องมี picosvg/skia-pathops (ติดตั้งด้วย install.sh)
+
+    project = Project.load(args.selection)
+    result = import_sources(args.sources, project.height, args.names_css, args.ascent)
+    for note in result.notes:
+        print(f'  · {note}')
+    added = project.add_icons(result.icons, keep_codes=args.keep_codes)
+    for icon, notes in added:
+        print(f'+ {", ".join(icon.names):32} \\{icon.code:x}  กว้าง {icon.width:g}')
+        for n in notes:
+            print(f'    ! {n}')
+    for err in result.errors:
+        print(f'x {err}', file=sys.stderr)
+    issues = project.validate()
+    for issue in issues:
+        print(f'x {issue}', file=sys.stderr)
+    print(f'เพิ่ม {len(added)} ไอคอน, นำเข้าไม่ได้ {len(result.errors)} รายการ')
+    if issues:
+        print('ไม่บันทึก — ต้นฉบับมีปัญหา', file=sys.stderr)
+        return 1
+    if added:
+        project.save(args.out)
+        print(args.out)
+        if args.preview:
+            Path(args.preview).write_text(
+                preview.render(project, {icon.code for icon, _ in added}), encoding='utf-8')
+            print(args.preview)
+    return 1 if result.errors else 0
+
+
+def cmd_preview(args) -> int:
+    project = Project.load(args.selection)
+    out = Path(args.out or Path(args.selection).with_suffix('.html').name)
+    out.write_text(preview.render(project), encoding='utf-8')
+    print(out)
+    return 0
 
 
 def cmd_build(args) -> int:
@@ -68,6 +122,31 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser('info', help='สรุปข้อมูลและปัญหาของต้นฉบับ')
     p.add_argument('selection')
     p.set_defaults(func=cmd_info)
+
+    p = sub.add_parser('new', help='สร้างชุดไอคอนใหม่ว่าง ๆ')
+    p.add_argument('selection', help='ไฟล์ selection.json ที่จะสร้าง')
+    p.add_argument('--family', required=True, help='ชื่อ font-family')
+    p.add_argument('--prefix', default='icon-', help='คำนำหน้าคลาส')
+    p.add_argument('--em', type=int, default=1024)
+    p.add_argument('--baseline', type=float, default=6.25, help='ระยะใต้เส้นฐาน (%% ของ em)')
+    p.set_defaults(func=cmd_new)
+
+    p = sub.add_parser('add', help='นำเข้าไอคอนจาก SVG/โฟลเดอร์/zip/ฟอนต์/selection.json')
+    p.add_argument('selection', help='ชุดไอคอนที่จะเพิ่มเข้าไป')
+    p.add_argument('sources', nargs='+', help='ไฟล์หรือโฟลเดอร์ต้นทาง')
+    p.add_argument('-o', '--out', required=True, help='ไฟล์ selection.json ที่จะบันทึก')
+    p.add_argument('--keep-codes', action='store_true',
+                   help='ใช้ codepoint จากต้นทาง (ฟอนต์/selection.json) ถ้าไม่ชนกับของเดิม')
+    p.add_argument('--names-css', action='append', default=[],
+                   help='CSS ที่มากับฟอนต์ ใช้อ่านชื่อไอคอน (ใส่ได้หลายครั้ง)')
+    p.add_argument('--ascent', type=float, help='กำหนดกรอบ em ของฟอนต์ต้นทางเอง (font unit)')
+    p.add_argument('--preview', help='เขียนหน้า HTML แสดงผล (ไอคอนที่เพิ่มมีกรอบสีฟ้า)')
+    p.set_defaults(func=cmd_add)
+
+    p = sub.add_parser('preview', help='เขียนหน้า HTML แสดงไอคอนทั้งชุด')
+    p.add_argument('selection')
+    p.add_argument('-o', '--out')
+    p.set_defaults(func=cmd_preview)
 
     p = sub.add_parser('build', help='สร้าง TTF + WOFF2 + CSS ลงโฟลเดอร์ output')
     p.add_argument('selection')

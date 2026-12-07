@@ -17,36 +17,65 @@ An icon-font builder and editor for the Linux desktop. The first supported set i
 - **A build writes to the output folder only.** Deploying (copying into adminframework and running
   `php install/cli-framework-sync.php --apply`) is a separate step.
 
-## Commands (stage 1: engine)
+## Install
+
+```bash
+./install.sh    # creates a venv in ~/.local/share/vector-font/venv (uses uv when available); safe to re-run
+```
+
+Requires Python 3.10+. `bin/vector-font` uses that venv when present, otherwise the system python3
+(the `add` command needs picosvg and skia-pathops from the venv).
+
+## Commands
 
 ```bash
 N=/mnt/Server/htdocs/now.js/adminframework/Now/css
 
-bin/vector-font info   $N/selection.json
-bin/vector-font build  $N/selection.json -o output
-bin/vector-font verify $N/selection.json --ref-font $N/fonts/icomoon.ttf \
+bin/vector-font info    $N/selection.json
+bin/vector-font build   $N/selection.json -o output
+bin/vector-font verify  $N/selection.json --ref-font $N/fonts/icomoon.ttf \
     --ref-css $N/fonts.css --uses-css $N/components.css --uses-css $N/reset.css -o output
+
+# new set + import
+bin/vector-font new     my.json --family my-icons --prefix mi-
+bin/vector-font add     my.json icons/ pack.zip logo.svg -o my.json --preview my.html
+bin/vector-font add     my.json glyphicons.ttf --names-css bootstrap.css --keep-codes -o my.json
+bin/vector-font preview my.json -o my.html
 ```
 
 `verify` builds, then compares with the existing font and CSS: every codepoint present, advance widths equal,
 glyphs rendered at 256px match (edges may move 1px for rounding), CSS classes point at the same codepoints,
 and other CSS files that reference codepoints directly still resolve. Any error means do not deploy (exit 1).
 
-Requires Python 3.10+ and `requirements.txt` (`bin/vector-font` uses `~/.local/share/vector-font/venv` when present).
+### Import (`add`)
+
+| Source | What happens |
+|---|---|
+| SVG, folders (recursive), zip | Shapes become paths, transforms are applied, strokes become outlines, evenodd becomes nonzero; everything is merged into one colour: white shapes cut holes, other colours are united. The viewBox height becomes the icon height. Warns about text/images, several colours and transparency. |
+| Fonts: .ttf .otf .woff .woff2 | Uses the font's em box from its metrics; when most glyphs fall outside it, the box is centred on the actual glyphs (`--ascent` overrides). Control characters and zero-area glyphs are skipped. Names can come from the font's CSS with `--names-css`. |
+| Another selection.json | Rescaled by height; path data is checked to contain only path characters. |
+
+- New icons get the codepoint after the highest one ever used (remembered in selection.json under `vectorFont`),
+  so deleted codepoints are never reused. `--keep-codes` keeps the source codepoints when they are free.
+- Duplicate names get `-2`, `-3`. Each icon's origin is stored in `vectorFont.source`.
+- `add` always writes to `-o` and refuses to save a project with problems. Sources that fail are reported
+  (exit 1) without stopping the others.
+- Imported files are treated as untrusted: no external entities in SVG, 5 MB per file, zips read in memory.
 
 ## Tests
 
 ```bash
-python3 -m unittest discover -s tests -t .
+~/.local/share/vector-font/venv/bin/python -m unittest discover -s tests -t .
 ```
 
-The round-trip suite compares against the Now.js icomoon font and has Chrome load the WOFF2 (through the
-browser's OTS check). It is skipped when those files or Chrome are missing.
+The round-trip suites compare against the Now.js icomoon font (built from selection.json, and imported back from
+icomoon.ttf) and have Chrome load the WOFF2 (through the browser's OTS check). They are skipped when those files,
+Chrome or picosvg are missing.
 
 ## Roadmap
 
 1. **Engine CLI + round-trip verification** (done)
-2. Import: SVG, stroke icons (stroke to outline), other icon fonts, selection.json/Fontello
+2. **Import: SVG/folders/zip, stroke icons, other icon fonts, selection.json** (done; Fontello is not supported)
 3. PySide6 UI: icon manager and a usage scanner across projects (multiple font sets)
 4. Glyph editor
 5. AI through OpenRouter (names/keywords, then text-to-icon, then image-to-icon); results are always drafts
