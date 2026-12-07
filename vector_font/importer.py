@@ -28,28 +28,16 @@ from fontTools.ttLib import TTFont
 from picosvg.svg import SVG
 
 from . import css
-from .project import Project, fmt
+from .project import PATH_DATA, IconData, Project, fmt
 
 MAX_SVG_BYTES = 5 * 1024 * 1024
 MAX_ZIP_MEMBERS = 5000
 FONT_SUFFIXES = {'.ttf', '.otf', '.woff', '.woff2'}
 WHITE = {'white', '#fff', '#ffffff', 'rgb(255,255,255)'}
 _UNSUPPORTED = re.compile(r'<(text|image|foreignObject|filter|mask|pattern)\b')
-_PATH_DATA = re.compile(r'^[MmZzLlHhVvCcSsQqTtAa0-9eE.,+\-\s]*$')
 _GENERIC_GLYPH = re.compile(r'^(\.notdef|uni[0-9A-Fa-f]{4,6}|u[0-9A-Fa-f]{4,6}|glyph\d*|g\d+|cid\d+)$')
 
-
-@dataclass
-class Imported:
-    name: str                       # ชื่อที่เสนอ (ปรับให้ไม่ซ้ำตอนเพิ่มเข้าโปรเจ็ค)
-    paths: list[str]                # path SVG ในพิกัดไอคอน
-    width: float
-    code: int | None = None         # codepoint จากต้นทาง (ฟอนต์/selection.json)
-    grid: int = 0
-    tags: list[str] = field(default_factory=list)
-    aliases: list[str] = field(default_factory=list)
-    source: str = ''
-    warnings: list[str] = field(default_factory=list)
+Imported = IconData     # ชื่อเดิม — ไอคอนที่นำเข้าคือ IconData ที่ยังไม่ได้เพิ่มเข้าโปรเจ็ค
 
 
 @dataclass
@@ -253,7 +241,7 @@ def import_selection(path: Path, height: float) -> list[Imported]:
     scale = height / other.height
     icons = []
     for icon in other.icons:
-        if not all(_PATH_DATA.match(d) for d in icon.paths):
+        if not all(PATH_DATA.match(d) for d in icon.paths):
             raise ValueError(f'ไอคอน "{icon.name}" มีอักขระที่ไม่ใช่ path data')
         if scale == 1:
             paths = icon.paths

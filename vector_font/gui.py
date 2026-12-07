@@ -16,14 +16,15 @@ from pathlib import Path
 
 from PySide6.QtCore import QItemSelectionModel, QProcess, QSettings, QSize, Qt, QThread, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QKeySequence, QPalette
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDialog, QFileDialog, QHBoxLayout,
+                               QInputDialog, QLabel,
                                QLineEdit, QListView, QListWidget, QMainWindow, QMessageBox, QProgressBar, QPushButton,
                                QSizePolicy, QSplitter, QStackedWidget, QToolBar, QVBoxLayout, QWidget)
 
 from . import __version__, build, css, preview, scanner
 from . import settings as S
 from .dialogs import ImportOptionsDialog, NewProjectDialog, ReportDialog, SettingsDialog
-from .project import Project
+from .project import CLASS_NAME, IconData, Project
 from .widgets import DetailsPanel, IconDelegate, IconFilter, IconModel, thumb_grid
 
 APP_ID = 'vector-font'
@@ -89,6 +90,8 @@ class MainWindow(QMainWindow):
         self.details.names_edited.connect(self.edit_names)
         self.details.tags_edited.connect(self.edit_tags)
         self.details.hit_activated.connect(self.open_hit)
+        self.details.edit_requested.connect(self.edit_glyph)
+        self.view.doubleClicked.connect(lambda index: self.edit_glyph(self.model.icons[self.proxy.mapToSource(index).row()].code))
 
         splitter = QSplitter()
         splitter.addWidget(self.view)
@@ -136,6 +139,11 @@ class MainWindow(QMainWindow):
         self.act_import_dir = self._action('นำเข้าโฟลเดอร์…', self.import_folder_dialog, 'Ctrl+Shift+I',
                                            'folder-open')
         self.act_delete = self._action('ลบ', self.delete_selected, QKeySequence.StandardKey.Delete, 'edit-delete')
+        self.act_edit_glyph = self._action('แก้รูป…', lambda: self.edit_glyph(), 'Ctrl+E', 'draw-bezier-curves',
+                                           'เปิดตัวแก้รูปของไอคอนที่เลือก (ดับเบิลคลิกไอคอนก็ได้)')
+        self.act_new_icon = self._action('วาดไอคอนใหม่…', self.new_icon, 'Ctrl+Shift+N', 'draw-freehand')
+        self.act_duplicate = self._action('ทำสำเนา', self.duplicate_selected, 'Ctrl+D', 'edit-copy',
+                                          'ทำสำเนาไอคอนที่เลือกเป็นไอคอนใหม่ (codepoint ใหม่) ไว้แก้เป็นแบบอื่น')
         self.act_select_all = self._action('เลือกทั้งหมด', lambda: self.view.selectAll(),
                                            QKeySequence.StandardKey.SelectAll)
         self.act_find = self._action('ค้นหา', lambda: self.search.setFocus(), QKeySequence.StandardKey.Find)
@@ -151,7 +159,7 @@ class MainWindow(QMainWindow):
         self.act_settings = self._action('ตั้งค่าชุดไอคอน…', self.open_settings, 'Ctrl+,', 'preferences-system')
         self.act_menu_entry = self._action('เพิ่มในเมนูโปรแกรม', self.install_menu_entry)
         self.act_about = self._action('เกี่ยวกับ', self.about)
-        self.project_actions = [self.act_save, self.act_save_as, self.act_import, self.act_import_dir,
+        self.project_actions = [self.act_save, self.act_save_as, self.act_import, self.act_import_dir, self.act_new_icon,
                                 self.act_scan, self.act_preview, self.act_build, self.act_verify,
                                 self.act_settings, self.act_select_all, self.act_find]
 
@@ -168,6 +176,8 @@ class MainWindow(QMainWindow):
         m.addActions([self.act_undo, self.act_redo])
         m.addSeparator()
         m.addActions([self.act_import, self.act_import_dir, self.act_delete])
+        m.addSeparator()
+        m.addActions([self.act_edit_glyph, self.act_new_icon, self.act_duplicate])
         m.addSeparator()
         m.addActions([self.act_select_all, self.act_find])
         m = bar.addMenu('เครื่องมือ')
@@ -187,7 +197,7 @@ class MainWindow(QMainWindow):
         tb.setMovable(False)
         tb.addActions([self.act_open, self.act_save])
         tb.addSeparator()
-        tb.addActions([self.act_import, self.act_delete, self.act_undo])
+        tb.addActions([self.act_import, self.act_edit_glyph, self.act_new_icon, self.act_delete, self.act_undo])
         tb.addSeparator()
         tb.addActions([self.act_scan, self.act_build, self.act_verify])
         spacer = QWidget()
@@ -257,7 +267,10 @@ class MainWindow(QMainWindow):
             act.setEnabled(has)
         self.act_undo.setEnabled(bool(self.undo_stack))
         self.act_redo.setEnabled(bool(self.redo_stack))
-        self.act_delete.setEnabled(has and bool(self.selected_icons()))
+        selected = len(self.selected_icons()) if has else 0
+        self.act_delete.setEnabled(selected > 0)
+        self.act_duplicate.setEnabled(selected > 0)
+        self.act_edit_glyph.setEnabled(selected == 1)
         self.act_unknown.setEnabled(self.model.usage is not None)
         self.filter_mode.setEnabled(self.model.usage is not None)
         self.search.setEnabled(has)
@@ -478,6 +491,78 @@ class MainWindow(QMainWindow):
         self.checkpoint()
         self.project.set_tags(code, tags)
         self.changed(reload=False)
+
+    # ------------------------------------------------------------ แก้รูป / วาดใหม่ / ทำสำเนา
+
+    def _commit(self, before: dict) -> None:
+        """เก็บสถานะก่อนแก้ไว้ย้อนกลับ หลังแก้ project สำเร็จแล้ว"""
+        self.undo_stack.append(before)
+        del self.undo_stack[:-MAX_UNDO]
+        self.redo_stack.clear()
+
+    def edit_glyph(self, code: int | None = None):
+        if self.project is None:
+            return
+        icons = self.selected_icons() if code is None else [self.project.find(code)]
+        if len(icons) != 1 or icons[0] is None:
+            return
+        icon = icons[0]
+        from .editor import GlyphEditor
+        dlg = GlyphEditor(self, self.project, icon, f'แก้รูป — {self.project.prefix}{icon.name}', self.model.icons)
+        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.dirty:
+            return
+        before = copy.deepcopy(self.project.raw)
+        try:
+            self.project.set_glyph(icon.code, dlg.result_paths, dlg.result_width)
+        except ValueError as e:
+            self.project.raw = before
+            QMessageBox.warning(self, 'ใช้รูปไม่ได้', str(e))
+            return
+        self._commit(before)
+        self.model.refresh_code(icon.code)
+        self.changed(reload=False)
+        self.show_selection()
+
+    def new_icon(self):
+        if self.project is None:
+            return
+        name, ok = QInputDialog.getText(self, 'วาดไอคอนใหม่', 'ชื่อคลาส (ไม่ต้องใส่คำนำหน้า)', text='new-icon')
+        name = name.strip()
+        if not ok or not name:
+            return
+        if not CLASS_NAME.match(name):
+            QMessageBox.warning(self, 'ชื่อไม่ถูกต้อง', 'ชื่อคลาสใช้ได้แค่ A-Z a-z 0-9 _ -')
+            return
+        from .editor import GlyphEditor
+        dlg = GlyphEditor(self, self.project, None, f'วาดไอคอนใหม่ — {self.project.prefix}{name}', self.model.icons)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        self._add_items([IconData(name=name, paths=dlg.result_paths, width=dlg.result_width,
+                                  tags=[name], source='วาดในโปรแกรม')])
+
+    def duplicate_selected(self):
+        icons = self.selected_icons()
+        if not icons:
+            return
+        self._add_items([IconData(name=f'{i.name}-copy', paths=list(i.paths), width=i.width, grid=i.grid,
+                                  tags=list(i.tags), source=f'สำเนาของ {i.name}') for i in icons])
+
+    def _add_items(self, items: list[IconData]):
+        before = copy.deepcopy(self.project.raw)
+        added = self.project.add_icons(items)
+        issues = self.project.validate()
+        if issues:
+            self.project.raw = before
+            QMessageBox.critical(self, 'เพิ่มไม่ได้', '\n'.join(issues[:30]))
+            return
+        self._commit(before)
+        self.modified = True
+        self.model.reload()
+        self.search.clear()
+        self.filter_mode.setCurrentIndex(0)
+        self.select_codes({icon.code for icon, _ in added})
+        notes = [n for _, ns in added for n in ns]
+        self.statusBar().showMessage(f'เพิ่ม {len(added)} ไอคอน' + (f' — {"; ".join(notes)}' if notes else ''), 8000)
 
     def delete_selected(self):
         icons = self.selected_icons()

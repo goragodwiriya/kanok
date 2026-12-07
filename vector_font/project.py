@@ -13,10 +13,11 @@ import json
 import math
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 CLASS_NAME = re.compile(r'^[A-Za-z0-9_-]+$')
+PATH_DATA = re.compile(r'^[MmZzLlHhVvCcSsQqTtAa0-9eE.,+\-\s]*$')   # อักขระที่ path data ใช้ได้
 MAX_CODE = 0x10FFFF
 FIRST_CODE = 0xE900          # codepoint แรกที่ IcoMoon ใช้
 PUA_END = 0xF8FF             # ท้าย Private Use Area ของ BMP
@@ -33,6 +34,20 @@ def fmt(v: float) -> str:
 def is_pua(code: int) -> bool:
     """อยู่ในช่วงที่โปรแกรมนี้แจก codepoint ให้ไอคอนใหม่"""
     return FIRST_CODE <= code <= PUA_END or PUA_A <= code <= 0xFFFFD
+
+
+@dataclass
+class IconData:
+    """ไอคอนที่จะเพิ่มเข้าโปรเจ็ค (นำเข้า วาดใหม่ หรือทำสำเนา) — add_icons จัดชื่อและ codepoint ให้"""
+    name: str                       # ชื่อที่เสนอ (ปรับให้ไม่ซ้ำตอนเพิ่มเข้าโปรเจ็ค)
+    paths: list[str]                # path SVG ในพิกัดไอคอน
+    width: float
+    code: int | None = None         # codepoint จากต้นทาง (ฟอนต์/selection.json)
+    grid: int = 0
+    tags: list[str] = field(default_factory=list)
+    aliases: list[str] = field(default_factory=list)
+    source: str = ''
+    warnings: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -79,6 +94,11 @@ class Icon:
     @property
     def tags(self) -> list[str]:
         return list(self.raw['icon'].get('tags', []))
+
+    @property
+    def edited(self) -> bool:
+        """รูปถูกแก้ด้วยตัวแก้รูปของโปรแกรมนี้ (ตั้งใจให้ต่างจากฟอนต์เดิม)"""
+        return bool(self.raw.get(META_KEY, {}).get('edited'))
 
     @property
     def multicolor(self) -> bool:
@@ -159,6 +179,28 @@ class Project:
         if icon is None:
             raise KeyError(code)
         icon.raw['properties']['name'] = ', '.join(names)
+
+    def set_glyph(self, code: int, paths: list[str], width: float) -> None:
+        """เปลี่ยนรูปของไอคอน (จากตัวแก้รูป) — ทำเครื่องหมายว่าแก้แล้ว ตัวตรวจจะไม่นับว่ารูปต่างจากของเดิมเป็นความผิด"""
+        if not paths or not any(d.strip() for d in paths):
+            raise ValueError('ไอคอนต้องมีรูป')
+        if not all(PATH_DATA.match(d) for d in paths):
+            raise ValueError('path มีอักขระที่ไม่ใช่ path data')
+        if width <= 0:
+            raise ValueError('ความกว้างต้องมากกว่า 0')
+        icon = self.find(code)
+        if icon is None:
+            raise KeyError(code)
+        raw = icon.raw
+        raw['icon']['paths'] = list(paths)
+        raw['icon']['attrs'] = [{} for _ in paths]
+        if 'attrs' in raw:
+            raw['attrs'] = [{} for _ in paths]
+        if abs(width - self.height) > 1e-6:
+            raw['icon']['width'] = round(width, 3)
+        else:
+            raw['icon'].pop('width', None)
+        raw.setdefault(META_KEY, {})['edited'] = True
 
     def set_tags(self, code: int, tags: list[str]) -> None:
         icon = self.find(code)

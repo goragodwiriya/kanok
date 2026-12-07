@@ -47,9 +47,31 @@ Open "Vector Font" from the menu, or run `bin/vector-font-gui [selection.json]`.
     (`'icon-sex-' + x`) are shown as "may be used".
 - **Build** (Ctrl+B) into the output folder (default `~/.local/share/vector-font/output/<name>`), **verify against
   the existing font** (Ctrl+T), **preview in a browser** (Ctrl+P).
+- **Edit glyph** (Ctrl+E, double-click an icon, or the "แก้รูป…" button), **draw a new icon** (Ctrl+Shift+N),
+  **duplicate** (Ctrl+D; gets a new codepoint, for making variants). See the glyph editor below.
 - **Icon set settings** (Ctrl+,): font-family, class prefix, output folder, reference font/CSS, scan folders. Defaults
   come from the file location: a selection.json in `Now/css` is verified against `fonts/icomoon.ttf` + `fonts.css`
   and scans all of `/mnt/Server/htdocs/now.js`.
+
+### Glyph editor
+
+| Tool | Use |
+|---|---|
+| Select (V) | Drag nodes/handles to move (snaps to the grid); click inside a shape to select its contour; drag on empty space to select nodes; Shift adds/removes; double-click a node toggles smooth/corner; arrow keys nudge 1 unit (Shift = one grid step) |
+| Pen (P) | Click = corner node, click-drag = smooth node, click the first node = close; Esc/Enter finishes (and closes) |
+| Rectangle (R) / Ellipse (E) | Drag to draw; Shift = square/circle |
+
+- Commands: delete nodes, smooth/corner (S), retract handles, reverse direction (Ctrl+R), **union** (Ctrl+U; with
+  nothing selected it removes overlaps in the whole glyph and keeps holes), **subtract** (Ctrl+J; the last-drawn
+  selected contour is cut from the rest), intersect (Ctrl+K), flip/rotate 90° (selection or whole glyph), center,
+  **paste SVG** or path data from the clipboard (Ctrl+V), **add a shape from another icon**, width, grid step,
+  undo/redo.
+- View: wheel zooms, middle button or Space+drag pans, Ctrl+0 fits. The em box, baseline (orange) and advance
+  width (blue) are drawn where the font puts them; 16–48px samples update live.
+- Filling is nonzero, as in the font: a hole must wind opposite to its outline (reverse it) or be cut with subtract.
+- "ใช้รูปนี้" (use this glyph) puts it into the set (undoable in the main window); open contours are closed.
+- Edited icons are marked (`vectorFont.edited`), so verification reports them as intended changes (info, not
+  errors). Paths are written as absolute coordinates with 3 decimals, and re-reading and re-writing gives the same text.
 
 ## Commands
 
@@ -102,5 +124,5 @@ Chrome or picosvg are missing.
 1. **Engine CLI + round-trip verification** (done)
 2. **Import: SVG/folders/zip, stroke icons, other icon fonts, selection.json** (done; Fontello is not supported)
 3. **PySide6 UI: icon manager and a usage scanner across projects (multiple font sets)** (done)
-4. Glyph editor
+4. **Glyph editor** (done)
 5. AI through OpenRouter (names/keywords, then text-to-icon, then image-to-icon); results are always drafts

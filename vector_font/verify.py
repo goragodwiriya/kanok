@@ -103,19 +103,29 @@ def verify(project: Project, ttf: bytes, ref_font: str | Path,
     new_font = ImageFont.truetype(io.BytesIO(ttf), size)
     ref_font_px = ImageFont.truetype(str(ref_font), size)
     names = {i.code: i.name for i in project.icons}
+    edited = {i.code for i in project.icons if i.edited}
     diffs = []
+    changed = 0
     for code in sorted(set(ref_cmap) & set(new_cmap)):
         label = f'{names.get(code, "?")} (U+{code:04X})'
+        # ไอคอนที่แก้รูปด้วยตัวแก้รูป ตั้งใจให้ต่างจากของเดิม — รายงานเป็น info ไม่ใช่ error
+        level = 'info' if code in edited else 'error'
+        suffix = ' — แก้รูปแล้ว (ตั้งใจ)' if code in edited else ''
         ref_adv = ref['hmtx'][ref_cmap[code]][0]
         new_adv = new['hmtx'][new_cmap[code]][0]
         if ref_adv != new_adv:
-            report.add('error', f'{label}: ความกว้าง {new_adv} ไม่ตรงกับของเดิม {ref_adv}')
+            report.add(level, f'{label}: ความกว้าง {new_adv} ไม่ตรงกับของเดิม {ref_adv}{suffix}')
         diff = raster_diff(_mask(ref_font_px, chr(code), size), _mask(new_font, chr(code), size))
-        diffs.append(diff)
+        if code in edited:
+            changed += diff > tolerance
+        else:
+            diffs.append(diff)
         if diff > tolerance:
-            report.add('error', f'{label}: รูปต่างจากของเดิม {diff:.1%} (เกณฑ์ {tolerance:.0%})')
+            report.add(level, f'{label}: รูปต่างจากของเดิม {diff:.1%} (เกณฑ์ {tolerance:.0%}){suffix}')
     if diffs:
         report.stats[f'ความต่างของรูป ({size}px) เฉลี่ย / สูงสุด'] = f'{sum(diffs) / len(diffs):.2%} / {max(diffs):.2%}'
+    if edited:
+        report.stats['ไอคอนที่แก้รูป (ไม่นับในความต่าง)'] = f'{len(edited)} ({changed} ตัวต่างจากของเดิม)'
 
     # 3) CSS
     if ref_css:

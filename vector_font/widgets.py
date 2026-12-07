@@ -10,7 +10,7 @@ from PySide6.QtCore import (QAbstractListModel, QModelIndex, QPointF, QRectF, QS
                             Signal)
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
+                               QPushButton, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
 
 from .project import Icon, Project
 from .scanner import Usage
@@ -238,6 +238,7 @@ class DetailsPanel(QWidget):
     names_edited = Signal(int, list)
     tags_edited = Signal(int, list)
     hit_activated = Signal(object)          # scanner.Hit
+    edit_requested = Signal(int)            # codepoint ที่จะเปิดตัวแก้รูป
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -255,6 +256,10 @@ class DetailsPanel(QWidget):
             self.samples.addWidget(label)
             self.sample_labels.append(label)
         self.samples.addStretch()
+        self.edit_button = QPushButton('แก้รูป…')
+        self.edit_button.setToolTip('เปิดตัวแก้รูป (Ctrl+E หรือดับเบิลคลิกไอคอน)')
+        self.edit_button.clicked.connect(lambda: self.icon and self.edit_requested.emit(self.icon.code))
+        self.samples.addWidget(self.edit_button)
 
         self.names = QLineEdit()
         self.names.setPlaceholderText('ชื่อหลัก, ชื่อเรียกแทน')
@@ -294,7 +299,7 @@ class DetailsPanel(QWidget):
         self.hits.setToolTip('ดับเบิลคลิกเพื่อเปิดไฟล์')
         self.hits.itemActivated.connect(lambda item: self.hit_activated.emit(item.data(Qt.ItemDataRole.UserRole)))
 
-        self.fields = [self.names, self.tags, copy_class, copy_code]
+        self.fields = [self.names, self.tags, copy_class, copy_code, self.edit_button]
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.addWidget(self.preview, 3)
