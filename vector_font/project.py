@@ -11,6 +11,7 @@ from __future__ import annotations
 import collections
 import json
 import math
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -117,10 +118,80 @@ class Project:
         })
 
     def save(self, path: str | Path | None = None) -> Path:
-        """บันทึกแบบ JSON บรรทัดเดียวเหมือนที่ IcoMoon เขียน"""
+        """บันทึกแบบ JSON บรรทัดเดียวเหมือนที่ IcoMoon เขียน
+
+        เขียนลงไฟล์ชั่วคราวแล้วสลับ — ไฟล์เดิมไม่เสียถ้าเขียนไม่จบ (ปลายทางที่ไม่ใช่ไฟล์ธรรมดา เช่น /dev/null เขียนตรง)
+        """
         path = Path(path or self.path)
-        path.write_text(json.dumps(self.raw, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+        data = json.dumps(self.raw, ensure_ascii=False, separators=(',', ':'))
+        if path.exists() and not path.is_file():
+            path.write_text(data, encoding='utf-8')
+        else:
+            tmp = path.with_name(f'.{path.name}.tmp')
+            tmp.write_text(data, encoding='utf-8')
+            os.replace(tmp, path)
+        self.path = path
         return path
+
+    # ------------------------------------------------------------ แก้ไข
+
+    def find(self, code: int) -> Icon | None:
+        for raw in self.raw['icons']:
+            if int(raw['properties']['code']) == code:
+                return Icon(raw, self.height)
+        return None
+
+    def set_names(self, code: int, names: list[str]) -> None:
+        """ตั้งชื่อคลาสของไอคอน (ชื่อแรก = ชื่อหลัก ที่เหลือ = ชื่อเรียกแทน) — ผิดกติกาโยน ValueError"""
+        names = [n.strip() for n in names if n.strip()]
+        if not names:
+            raise ValueError('ต้องมีชื่ออย่างน้อย 1 ชื่อ')
+        for n in names:
+            if not CLASS_NAME.match(n):
+                raise ValueError(f'ชื่อ "{n}" ใช้ได้แค่ A-Z a-z 0-9 _ -')
+        if len(set(names)) != len(names):
+            raise ValueError('มีชื่อซ้ำกันเอง')
+        taken = {n for i in self.icons if i.code != code for n in i.names}
+        for n in names:
+            if n in taken:
+                raise ValueError(f'ชื่อ "{n}" มีไอคอนอื่นใช้แล้ว')
+        icon = self.find(code)
+        if icon is None:
+            raise KeyError(code)
+        icon.raw['properties']['name'] = ', '.join(names)
+
+    def set_tags(self, code: int, tags: list[str]) -> None:
+        icon = self.find(code)
+        if icon is None:
+            raise KeyError(code)
+        icon.raw['icon']['tags'] = [t.strip() for t in tags if t.strip()]
+
+    def remove(self, codes: set[int]) -> int:
+        """ลบไอคอนตาม codepoint — จำค่าสูงสุดไว้ เพื่อไม่ให้ codepoint ที่ลบถูกแจกซ้ำ"""
+        pua = [c for c in codes if is_pua(c)]
+        if pua:
+            meta = self.raw.setdefault(META_KEY, {})
+            meta['lastCode'] = max(meta.get('lastCode', 0), *pua)
+        before = len(self.raw['icons'])
+        self.raw['icons'] = [r for r in self.raw['icons'] if int(r['properties']['code']) not in codes]
+        for i, r in enumerate(self.raw['icons']):
+            r['iconIdx'] = i
+        return before - len(self.raw['icons'])
+
+    def set_family(self, family: str) -> None:
+        family = family.strip()
+        if not family:
+            raise ValueError('ต้องมีชื่อ font-family')
+        pref = self.raw.setdefault('preferences', {}).setdefault('fontPref', {})
+        pref.setdefault('metadata', {})['fontFamily'] = family
+        self.raw.setdefault('metadata', {})['name'] = family
+
+    def set_prefix(self, prefix: str) -> None:
+        if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_-]*', prefix):
+            raise ValueError('คำนำหน้าคลาสต้องขึ้นต้นด้วยตัวอักษร และใช้ได้แค่ A-Z a-z 0-9 _ -')
+        prefs = self.raw.setdefault('preferences', {})
+        prefs.setdefault('fontPref', {})['prefix'] = prefix
+        prefs.setdefault('imagePref', {})['prefix'] = prefix
 
     @property
     def font_pref(self) -> dict:

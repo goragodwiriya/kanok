@@ -19,4 +19,12 @@ else
     "$VENV/bin/pip" install -q -r "$APP_DIR/requirements.txt"
 fi
 
-say "เสร็จแล้ว — ใช้คำสั่ง $APP_DIR/bin/vector-font"
+# Qt 6.5+ บน X11 ต้องใช้ libxcb-cursor0
+LIBS="$(ldconfig -p)"   # เก็บไว้ก่อน (grep -q ปิด pipe เร็ว + pipefail = ผลลวง)
+grep -q 'libxcb-cursor.so.0' <<<"$LIBS" || echo "!! ไม่พบ libxcb-cursor0 — ติดตั้ง: sudo apt install libxcb-cursor0"
+
+# ไอคอน + เมนูโปรแกรม (ระดับผู้ใช้)
+say "เมนูโปรแกรม"
+PYTHONPATH="$APP_DIR" "$VENV/bin/python" -m vector_font.desktop_entry
+
+say "เสร็จแล้ว — เปิดจากเมนู \"Vector Font\" หรือ $APP_DIR/bin/vector-font-gui · คำสั่ง: $APP_DIR/bin/vector-font"

@@ -20,11 +20,36 @@ An icon-font builder and editor for the Linux desktop. The first supported set i
 ## Install
 
 ```bash
-./install.sh    # creates a venv in ~/.local/share/vector-font/venv (uses uv when available); safe to re-run
+./install.sh    # venv in ~/.local/share/vector-font/venv (uses uv when available) + menu entry; safe to re-run
 ```
 
-Requires Python 3.10+. `bin/vector-font` uses that venv when present, otherwise the system python3
-(the `add` command needs picosvg and skia-pathops from the venv).
+Requires Python 3.10+ and libxcb-cursor0 (Qt on X11). `bin/vector-font` uses that venv when present, otherwise the
+system python3 (the `add` command and the UI need the venv). The menu entry lives in
+`~/.local/share/applications/vector-font.desktop`.
+
+## Desktop app
+
+Open "Vector Font" from the menu, or run `bin/vector-font-gui [selection.json]`.
+
+- **Icon grid**: search by name, tag or codepoint (`e967`, `\e967`); multiple selection.
+- **Details panel**: large glyph with em box and baseline, 16/24/32/48px samples, editable class names (first =
+  main name, the rest = aliases) and tags, copy class/codepoint. Codepoints cannot be edited.
+- **Import**: Ctrl+I or drag files/folders onto the window; fonts and selection.json ask about codepoints and a
+  names CSS.
+- **Delete**: Delete key, with a warning when a scan found usages. Every edit can be undone (Ctrl+Z / Ctrl+Shift+Z)
+  and nothing is written until you save.
+- **Usage scan** (F5): a count on each icon (yellow = no usage found), "unused" / "used" filters, file:line list in
+  the details panel (double-click opens VS Code), and "classes not in the set" under Tools.
+  - Counts class names and CSS that references a codepoint directly (e.g. `[data-theme-state=light]:before`); the
+    glyph definitions (`.icon-x:before`) and icon catalogs (files naming more than 120 icons, such as the IcoMoon
+    demo `Now/css/index.html`) are not counted.
+  - Not found: names built in code (`'icon-' + name`) and names stored in a database. Half-built names
+    (`'icon-sex-' + x`) are shown as "may be used".
+- **Build** (Ctrl+B) into the output folder (default `~/.local/share/vector-font/output/<name>`), **verify against
+  the existing font** (Ctrl+T), **preview in a browser** (Ctrl+P).
+- **Icon set settings** (Ctrl+,): font-family, class prefix, output folder, reference font/CSS, scan folders. Defaults
+  come from the file location: a selection.json in `Now/css` is verified against `fonts/icomoon.ttf` + `fonts.css`
+  and scans all of `/mnt/Server/htdocs/now.js`.
 
 ## Commands
 
@@ -76,6 +101,6 @@ Chrome or picosvg are missing.
 
 1. **Engine CLI + round-trip verification** (done)
 2. **Import: SVG/folders/zip, stroke icons, other icon fonts, selection.json** (done; Fontello is not supported)
-3. PySide6 UI: icon manager and a usage scanner across projects (multiple font sets)
+3. **PySide6 UI: icon manager and a usage scanner across projects (multiple font sets)** (done)
 4. Glyph editor
 5. AI through OpenRouter (names/keywords, then text-to-icon, then image-to-icon); results are always drafts

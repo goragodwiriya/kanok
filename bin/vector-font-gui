@@ -1,0 +1,9 @@
+#!/bin/bash
+# เปิดหน้าต่าง Vector Font (จัดการชุดไอคอน)
+APP_DIR="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}/vector-font"
+PY="$DATA/venv/bin/python"                       # ติดตั้งด้วย install.sh
+[[ -x "$PY" ]] || { echo "ยังไม่ได้ติดตั้ง — รัน $APP_DIR/install.sh" >&2; exit 1; }
+export PYTHONPATH="$APP_DIR${PYTHONPATH:+:$PYTHONPATH}"
+export RESOURCE_NAME=vector-font   # WM_CLASS ของหน้าต่าง = vector-font ตรงกับ StartupWMClass ใน .desktop
+exec "$PY" -m vector_font.gui "$@"
