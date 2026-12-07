@@ -31,6 +31,12 @@ def fmt(v: float) -> str:
     return '0' if s in ('-0', '') else s
 
 
+def slug(text: str) -> str:
+    """ทำเป็นชื่อคลาสที่ใช้ได้ (a-z 0-9 _ -)"""
+    s = re.sub(r'[^a-z0-9_-]+', '-', text.strip().lower()).strip('-')
+    return re.sub(r'-{2,}', '-', s)
+
+
 def is_pua(code: int) -> bool:
     """อยู่ในช่วงที่โปรแกรมนี้แจก codepoint ให้ไอคอนใหม่"""
     return FIRST_CODE <= code <= PUA_END or PUA_A <= code <= 0xFFFFD

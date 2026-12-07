@@ -250,7 +250,7 @@ class AiWindowTest(unittest.TestCase):
         use_name.setChecked(True)
         chosen = dlg.chosen()
         self.assertEqual(chosen, [(0xE967, ['bike', 'มอเตอร์ไซค์'], 'motorbike')])
-        with mock.patch.object(gui.QMessageBox, 'information') as info:
+        with mock.patch.object(gui.msg, 'info') as info:
             self.win.apply_suggestions(chosen + [(0xE963, [], 'car')])  # car มีไอคอนอื่นใช้ → ข้ามและแจ้ง
         info.assert_called_once()
         icon = self.win.project.find(0xE967)

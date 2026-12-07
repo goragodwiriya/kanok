@@ -15,16 +15,17 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QItemSelectionModel, QProcess, QSettings, QSize, Qt, QThread, QUrl, Signal
-from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QKeySequence, QPalette
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDialog, QFileDialog, QHBoxLayout,
-                               QInputDialog, QLabel,
-                               QLineEdit, QListView, QListWidget, QMainWindow, QMessageBox, QProgressBar, QPushButton,
-                               QSizePolicy, QSplitter, QStackedWidget, QToolBar, QVBoxLayout, QWidget)
+from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QGuiApplication, QIcon, QKeySequence
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QDialog, QFileDialog, QFrame,
+                               QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem,
+                               QMainWindow, QMenu, QProgressBar, QPushButton, QScrollArea, QSlider, QSplitter,
+                               QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
-from . import __version__, ai, build, css, preview, scanner
+from . import __version__, ai, build, css, msg, preview, scanner, theme
 from . import settings as S
 from .dialogs import ImportOptionsDialog, NewProjectDialog, ReportDialog, SettingsDialog
 from .project import CLASS_NAME, IconData, Project
+from .theme import styled
 from .widgets import DetailsPanel, IconDelegate, IconFilter, IconModel, thumb_grid
 
 APP_ID = 'vector-font'
@@ -67,9 +68,10 @@ class MainWindow(QMainWindow):
         self.scan_thread: ScanThread | None = None
         self.setWindowIcon(QIcon.fromTheme(APP_ID, QIcon(str(APP_ICON_FILE))))
         self.setAcceptDrops(True)
-        self.resize(1180, 760)
+        self.resize(1280, 820)
 
         self.model = IconModel(self)
+        self.model.thumb = int(self.qs.value('thumb', 40))
         self.proxy = IconFilter(self)
         self.proxy.setSourceModel(self.model)
         self.view = QListView()
@@ -77,195 +79,371 @@ class MainWindow(QMainWindow):
         self.view.setResizeMode(QListView.ResizeMode.Adjust)
         self.view.setMovement(QListView.Movement.Static)
         self.view.setUniformItemSizes(True)
-        self.view.setWordWrap(True)
-        self.view.setTextElideMode(Qt.TextElideMode.ElideMiddle)
-        self.view.setIconSize(QSize(self.model.thumb, self.model.thumb))
-        self.view.setGridSize(thumb_grid(self.model.thumb))
         self.view.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.view.setMouseTracking(True)
+        self.view.viewport().setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self.view.setModel(self.proxy)
         self.view.setItemDelegate(IconDelegate(self.view))
         self.view.selectionModel().selectionChanged.connect(self.show_selection)
+        self.view.doubleClicked.connect(
+            lambda index: self.edit_glyph(self.model.icons[self.proxy.mapToSource(index).row()].code))
 
         self.details = DetailsPanel()
         self.details.names_edited.connect(self.edit_names)
         self.details.tags_edited.connect(self.edit_tags)
         self.details.hit_activated.connect(self.open_hit)
         self.details.edit_requested.connect(self.edit_glyph)
-        self.view.doubleClicked.connect(lambda index: self.edit_glyph(self.model.icons[self.proxy.mapToSource(index).row()].code))
 
-        splitter = QSplitter()
-        splitter.addWidget(self.view)
-        splitter.addWidget(self.details)
-        splitter.setStretchFactor(0, 1)
-        splitter.setSizes([800, 380])
+        self._build_actions()
+        self._build_overflow_menu()
+
+        central = QWidget()
+        outer = QVBoxLayout(central)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        outer.addWidget(self._header())
         self.stack = QStackedWidget()
         self.welcome = self._welcome_page()
         self.stack.addWidget(self.welcome)
-        self.stack.addWidget(splitter)
-        self.setCentralWidget(self.stack)
-
-        self._build_actions()
-        self._build_menus()
-        self._build_toolbar()
+        self.stack.addWidget(self._workspace())
+        outer.addWidget(self.stack, 1)
+        self.setCentralWidget(central)
         self._build_statusbar()
+        self._apply_thumb(self.model.thumb)
+        self.refresh_recent_menu()
         geometry = self.qs.value('geometry')
         if geometry:
             self.restoreGeometry(geometry)
+        hints = QGuiApplication.styleHints()
+        if hasattr(hints, 'colorSchemeChanged'):
+            hints.colorSchemeChanged.connect(self._system_scheme_changed)
         self.update_ui()
 
     # ------------------------------------------------------------ โครงหน้าจอ
 
     def _action(self, text: str, slot, shortcut=None, icon: str = '', tip: str = '') -> QAction:
-        act = QAction(QIcon.fromTheme(icon) if icon else QIcon(), text, self)
+        act = QAction(text, self)
+        if icon:
+            theme.bind(act, icon)
         if shortcut:
             act.setShortcut(QKeySequence(shortcut))
-        if tip:
-            act.setToolTip(tip)
-            act.setStatusTip(tip)
+        keys = act.shortcut().toString(QKeySequence.SequenceFormat.NativeText)
+        act.setToolTip((tip or text.rstrip('…')) + (f'  ({keys})' if keys else ''))
         act.triggered.connect(slot)
+        self.addAction(act)          # คีย์ลัดทำงานได้โดยไม่ต้องมีแถบเมนู
         return act
 
     def _build_actions(self):
-        self.act_new = self._action('สร้างชุดใหม่…', self.new_project, QKeySequence.StandardKey.New, 'document-new')
-        self.act_open = self._action('เปิด…', self.open_dialog, QKeySequence.StandardKey.Open, 'document-open')
-        self.act_save = self._action('บันทึก', self.save, QKeySequence.StandardKey.Save, 'document-save')
-        self.act_save_as = self._action('บันทึกเป็น…', self.save_as, QKeySequence.StandardKey.SaveAs,
-                                        'document-save-as')
-        self.act_quit = self._action('ออก', self.close, QKeySequence.StandardKey.Quit, 'application-exit')
-        self.act_undo = self._action('ย้อนกลับ', self.undo, QKeySequence.StandardKey.Undo, 'edit-undo')
-        self.act_redo = self._action('ทำซ้ำ', self.redo, QKeySequence.StandardKey.Redo, 'edit-redo')
-        self.act_import = self._action('นำเข้าไฟล์…', self.import_dialog, 'Ctrl+I', 'list-add',
+        self.act_new = self._action('สร้างชุดใหม่…', self.new_project, QKeySequence.StandardKey.New, 'file-plus-2')
+        self.act_open = self._action('เปิด…', self.open_dialog, QKeySequence.StandardKey.Open, 'folder-open')
+        self.act_save = self._action('บันทึก', self.save, QKeySequence.StandardKey.Save, 'save')
+        self.act_save_as = self._action('บันทึกเป็น…', self.save_as, QKeySequence.StandardKey.SaveAs)
+        self.act_quit = self._action('ออก', self.close, QKeySequence.StandardKey.Quit)
+        self.act_undo = self._action('ย้อนกลับ', self.undo, QKeySequence.StandardKey.Undo, 'undo-2')
+        self.act_redo = self._action('ทำซ้ำ', self.redo, QKeySequence.StandardKey.Redo, 'redo-2')
+        self.act_import = self._action('นำเข้าไฟล์…', self.import_dialog, 'Ctrl+I', 'import',
                                        'นำเข้า SVG, zip, ฟอนต์ หรือ selection.json (ลากไฟล์มาวางก็ได้)')
-        self.act_import_dir = self._action('นำเข้าโฟลเดอร์…', self.import_folder_dialog, 'Ctrl+Shift+I',
-                                           'folder-open')
-        self.act_delete = self._action('ลบ', self.delete_selected, QKeySequence.StandardKey.Delete, 'edit-delete')
-        self.act_edit_glyph = self._action('แก้รูป…', lambda: self.edit_glyph(), 'Ctrl+E', 'draw-bezier-curves',
-                                           'เปิดตัวแก้รูปของไอคอนที่เลือก (ดับเบิลคลิกไอคอนก็ได้)')
-        self.act_new_icon = self._action('วาดไอคอนใหม่…', self.new_icon, 'Ctrl+Shift+N', 'draw-freehand')
-        self.act_duplicate = self._action('ทำสำเนา', self.duplicate_selected, 'Ctrl+D', 'edit-copy',
-                                          'ทำสำเนาไอคอนที่เลือกเป็นไอคอนใหม่ (codepoint ใหม่) ไว้แก้เป็นแบบอื่น')
+        self.act_import_dir = self._action('นำเข้าโฟลเดอร์…', self.import_folder_dialog, 'Ctrl+Shift+I', 'folder')
+        self.act_delete = self._action('ลบ', self.delete_selected, QKeySequence.StandardKey.Delete, 'trash-2',
+                                       'ลบไอคอนที่เลือก')
+        self.act_edit_glyph = self._action('แก้รูป…', lambda: self.edit_glyph(), 'Ctrl+E', 'pen-tool',
+                                           'แก้รูปไอคอนที่เลือก (ดับเบิลคลิกไอคอนก็ได้)')
+        self.act_new_icon = self._action('วาดไอคอนใหม่…', self.new_icon, 'Ctrl+Shift+N', 'shapes')
+        self.act_duplicate = self._action('ทำสำเนา', self.duplicate_selected, 'Ctrl+D', 'copy',
+                                          'ทำสำเนาไอคอนที่เลือกเป็นไอคอนใหม่ (codepoint ใหม่)')
         self.act_select_all = self._action('เลือกทั้งหมด', lambda: self.view.selectAll(),
                                            QKeySequence.StandardKey.SelectAll)
-        self.act_find = self._action('ค้นหา', lambda: self.search.setFocus(), QKeySequence.StandardKey.Find)
-        self.act_scan = self._action('สแกนการใช้งาน', self.start_scan, 'F5', 'system-search',
+        self.act_find = self._action('ค้นหา', lambda: self.search.setFocus(), QKeySequence.StandardKey.Find, 'search')
+        self.act_scan = self._action('สแกนการใช้งาน', self.start_scan, 'F5', 'scan-search',
                                      'หาว่าไอคอนแต่ละตัวถูกใช้ที่ไหนในโฟลเดอร์ที่ตั้งไว้')
-        self.act_unknown = self._action('คลาสที่ไม่มีในชุด…', self.show_unknown)
-        self.act_preview = self._action('เปิดหน้า preview ในเบราว์เซอร์', self.open_preview, 'Ctrl+P',
-                                        'document-print-preview')
-        self.act_build = self._action('Build', self.build_font, 'Ctrl+B', 'system-run',
+        self.act_unknown = self._action('คลาสที่ไม่มีในชุด…', self.show_unknown, icon='hash')
+        self.act_preview = self._action('ดูในเบราว์เซอร์', self.open_preview, 'Ctrl+P', 'eye',
+                                        'เปิดหน้า preview ของทั้งชุดในเบราว์เซอร์')
+        self.act_build = self._action('Build', self.build_font, 'Ctrl+B', 'hammer',
                                       'สร้าง WOFF2 + TTF + CSS ลงโฟลเดอร์ผลลัพธ์')
-        self.act_verify = self._action('ตรวจเทียบของเดิม', self.verify_font, 'Ctrl+T', 'dialog-ok',
+        self.act_verify = self._action('ตรวจเทียบของเดิม', self.verify_font, 'Ctrl+T', 'badge-check',
                                        'build แล้วเทียบกับฟอนต์และ CSS ชุดเดิม (ต้องผ่านก่อนนำไปใช้)')
-        self.act_settings = self._action('ตั้งค่าชุดไอคอน…', self.open_settings, 'Ctrl+,', 'preferences-system')
-        self.act_menu_entry = self._action('เพิ่มในเมนูโปรแกรม', self.install_menu_entry)
-        self.act_ai_settings = self._action('ตั้งค่า AI (OpenRouter)…', self.ai_settings)
-        self.act_ai_suggest = self._action('แนะนำชื่อและคำค้น…', self.ai_suggest, 'Ctrl+Shift+K', '',
+        self.act_settings = self._action('ตั้งค่าชุดไอคอน…', self.open_settings, 'Ctrl+,', 'settings-2')
+        self.act_menu_entry = self._action('เพิ่มในเมนูโปรแกรม', self.install_menu_entry, icon='layout-grid')
+        self.act_ai_settings = self._action('ตั้งค่า AI (OpenRouter)…', self.ai_settings, icon='settings-2')
+        self.act_ai_suggest = self._action('แนะนำชื่อและคำค้น…', self.ai_suggest, 'Ctrl+Shift+K', 'tags',
                                            'ให้ AI ดูภาพไอคอนที่เลือก แล้วเสนอคำค้นไทย/อังกฤษและชื่อเรียกแทน')
-        self.act_ai_generate = self._action('สร้างไอคอนด้วย AI…', self.ai_generate, 'Ctrl+Shift+G', '',
+        self.act_ai_generate = self._action('สร้างไอคอนด้วย AI…', self.ai_generate, 'Ctrl+Shift+G', 'wand-sparkles',
                                             'อธิบายเป็นข้อความ ให้ AI วาดหลายแบบ แล้วเลือกเพิ่มเป็นไอคอนใหม่')
-        self.act_about = self._action('เกี่ยวกับ', self.about)
+        self.act_about = self._action('เกี่ยวกับ', self.about, icon='info')
         self.project_actions = [self.act_save, self.act_save_as, self.act_import, self.act_import_dir, self.act_new_icon,
                                 self.act_scan, self.act_preview, self.act_build, self.act_verify,
                                 self.act_settings, self.act_select_all, self.act_find, self.act_ai_generate]
+        self.theme_group = QActionGroup(self)
+        self.theme_actions = {}
+        for mode, text, icon_name in (('system', 'ตามระบบ', 'monitor'), ('light', 'สว่าง', 'sun'),
+                                      ('dark', 'มืด', 'moon')):
+            act = QAction(text, self)
+            act.setCheckable(True)
+            theme.bind(act, icon_name)
+            act.triggered.connect(lambda _=False, m=mode: self.set_theme(m))
+            self.theme_group.addAction(act)
+            self.theme_actions[mode] = act
+        self.theme_actions.get(self.qs.value('theme', 'system'), self.theme_actions['system']).setChecked(True)
 
-    def _build_menus(self):
-        bar = self.menuBar()
-        m = bar.addMenu('ไฟล์')
+    def _build_overflow_menu(self):
+        m = self.overflow = QMenu(self)
         m.addActions([self.act_new, self.act_open])
         self.recent_menu = m.addMenu('เปิดล่าสุด')
-        m.addSeparator()
+        theme.bind(self.recent_menu.menuAction(), 'history')
         m.addActions([self.act_save, self.act_save_as])
         m.addSeparator()
-        m.addAction(self.act_quit)
-        m = bar.addMenu('แก้ไข')
-        m.addActions([self.act_undo, self.act_redo])
+        m.addActions([self.act_import, self.act_import_dir, self.act_new_icon, self.act_duplicate])
         m.addSeparator()
-        m.addActions([self.act_import, self.act_import_dir, self.act_delete])
-        m.addSeparator()
-        m.addActions([self.act_edit_glyph, self.act_new_icon, self.act_duplicate])
-        m.addSeparator()
-        m.addActions([self.act_select_all, self.act_find])
-        m = bar.addMenu('เครื่องมือ')
-        m.addActions([self.act_scan, self.act_unknown])
-        m.addSeparator()
-        m.addActions([self.act_build, self.act_verify, self.act_preview])
+        m.addActions([self.act_scan, self.act_unknown, self.act_preview, self.act_verify, self.act_build])
         m.addSeparator()
         m.addAction(self.act_settings)
-        m = bar.addMenu('AI')
-        m.addActions([self.act_ai_suggest, self.act_ai_generate])
+        themes = m.addMenu('ธีม')
+        theme.bind(themes.menuAction(), 'palette')
+        themes.addActions(list(self.theme_actions.values()))
         m.addSeparator()
-        m.addAction(self.act_ai_settings)
-        m = bar.addMenu('ช่วยเหลือ')
         m.addActions([self.act_menu_entry, self.act_about])
-        self.refresh_recent_menu()
+        m.addSeparator()
+        m.addAction(self.act_quit)
+        self.ai_menu = QMenu(self)
+        self.ai_menu.addActions([self.act_ai_generate, self.act_ai_suggest])
+        self.ai_menu.addSeparator()
+        self.ai_menu.addAction(self.act_ai_settings)
 
-    def _build_toolbar(self):
-        tb = QToolBar('เครื่องมือ')
-        tb.setObjectName('main-toolbar')
-        tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        tb.setMovable(False)
-        tb.addActions([self.act_open, self.act_save])
-        tb.addSeparator()
-        tb.addActions([self.act_import, self.act_edit_glyph, self.act_new_icon, self.act_delete, self.act_undo])
-        tb.addSeparator()
-        tb.addActions([self.act_scan, self.act_build, self.act_verify])
-        spacer = QWidget()
-        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        tb.addWidget(spacer)
-        self.filter_mode = QComboBox()
-        self.filter_mode.addItems(['ทุกไอคอน', 'ไม่พบที่ใช้', 'มีที่ใช้'])
-        self.filter_mode.setToolTip('กรองตามผลสแกนการใช้งาน (F5)')
-        self.filter_mode.currentIndexChanged.connect(lambda i: self.proxy.set_mode(IconFilter.MODES[i]))
-        tb.addWidget(self.filter_mode)
-        self.search = QLineEdit()
+    def _tool(self, act: QAction) -> QToolButton:
+        btn = QToolButton()
+        btn.setDefaultAction(act)
+        btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        btn.setIconSize(QSize(20, 20))
+        btn.setAutoRaise(True)
+        return btn
+
+    def _push(self, act: QAction, icon_name: str, primary: bool = False) -> QPushButton:
+        """ปุ่มใหญ่ผูกกับ action — ใช้ได้/ไม่ได้ตาม action"""
+        btn = QPushButton(act.text().rstrip('…'))
+        theme.bind(btn, icon_name, 'on_accent' if primary else None)
+        btn.setIconSize(QSize(18, 18))
+        btn.setToolTip(act.toolTip())
+        btn.clicked.connect(act.trigger)
+        act.changed.connect(lambda: btn.setEnabled(act.isEnabled()))
+        styled(btn, primary=primary)
+        return btn
+
+    @staticmethod
+    def _divider() -> QFrame:
+        return styled(QFrame(), divider=True)
+
+    def _header(self) -> QFrame:
+        bar = QFrame()
+        bar.setObjectName('Header')
+        row = QHBoxLayout(bar)
+        row.setContentsMargins(16, 10, 12, 10)
+        row.setSpacing(4)
+        logo = QLabel()
+        logo.setPixmap(QIcon(str(APP_ICON_FILE)).pixmap(QSize(34, 34), self.devicePixelRatioF()))
+        row.addWidget(logo)
+        row.addSpacing(8)
+        names = QVBoxLayout()
+        names.setSpacing(0)
+        self.title_label = styled(QLabel('Vector Font'), role='title')
+        self.subtitle_label = styled(QLabel(), role='caption')
+        names.addWidget(self.title_label)
+        names.addWidget(self.subtitle_label)
+        row.addLayout(names)
+        row.addStretch(1)
+        self.header_tools = []
+        for group in ((self.act_import, self.act_new_icon, self.act_edit_glyph, self.act_duplicate, self.act_delete),
+                      (self.act_undo, self.act_redo),
+                      (self.act_scan, self.act_preview, self.act_verify)):
+            for act in group:
+                btn = self._tool(act)
+                self.header_tools.append(btn)
+                row.addWidget(btn)
+            divider = self._divider()
+            self.header_tools.append(divider)
+            row.addWidget(divider)
+        ai_btn = styled(QToolButton(), textbtn=True)
+        ai_btn.setText('AI')
+        theme.bind(ai_btn, 'sparkles', 'accent')
+        ai_btn.setIconSize(QSize(18, 18))
+        ai_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        ai_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        ai_btn.setMenu(self.ai_menu)
+        ai_btn.setToolTip('AI ผ่าน OpenRouter: สร้างไอคอนจากข้อความ แนะนำชื่อและคำค้น')
+        self.ai_button = ai_btn
+        row.addWidget(ai_btn)
+        row.addSpacing(8)
+        self.save_button = self._push(self.act_save, 'save')
+        self.build_button = self._push(self.act_build, 'hammer', primary=True)
+        row.addWidget(self.save_button)
+        row.addSpacing(6)
+        row.addWidget(self.build_button)
+        more = QToolButton()
+        theme.bind(more, 'ellipsis')
+        more.setIconSize(QSize(20, 20))
+        more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        more.setMenu(self.overflow)
+        more.setToolTip('เมนู')
+        row.addSpacing(4)
+        row.addWidget(more)
+        return bar
+
+    def _workspace(self) -> QWidget:
+        page = QWidget()
+        layout = QHBoxLayout(page)
+        layout.setContentsMargins(14, 14, 14, 10)
+        splitter = QSplitter()
+        splitter.setChildrenCollapsible(False)
+
+        grid_card = styled(QFrame(), card=True)
+        grid_layout = QVBoxLayout(grid_card)
+        grid_layout.setContentsMargins(14, 12, 8, 8)
+        grid_layout.setSpacing(10)
+        top = QHBoxLayout()
+        top.setSpacing(8)
+        self.search = styled(QLineEdit(), search=True)
         self.search.setPlaceholderText('ค้นหาชื่อ แท็ก หรือ codepoint')
         self.search.setClearButtonEnabled(True)
-        self.search.setFixedWidth(260)
+        self.search.addAction(theme.bind(QAction(self.search), 'search', 'faint'),
+                              QLineEdit.ActionPosition.LeadingPosition)
+        self.search.setMinimumWidth(290)
+        self.search.setMaximumWidth(380)
         self.search.textChanged.connect(self.proxy.set_text)
-        tb.addWidget(self.search)
-        self.addToolBar(tb)
+        top.addWidget(self.search, 1)
+        self.filter_group = QButtonGroup(self)
+        self.filter_group.setExclusive(True)
+        self.filter_chips = {}
+        for mode, text in (('all', 'ทุกไอคอน'), ('unused', 'ไม่พบที่ใช้'), ('used', 'มีที่ใช้')):
+            chip = styled(QToolButton(), chip=True)
+            chip.setText(text)
+            chip.setCheckable(True)
+            chip.clicked.connect(lambda _=False, m=mode: self.set_filter(m))
+            self.filter_group.addButton(chip)
+            self.filter_chips[mode] = chip
+            top.addWidget(chip)
+        self.filter_chips['all'].setChecked(True)
+        top.addStretch(1)
+        small = QLabel()
+        small.setPixmap(theme.icon('zoom-out', 'faint').pixmap(16, 16))
+        self.thumb_slider = QSlider(Qt.Orientation.Horizontal)
+        self.thumb_slider.setRange(24, 72)
+        self.thumb_slider.setSingleStep(4)
+        self.thumb_slider.setPageStep(8)
+        self.thumb_slider.setValue(self.model.thumb)
+        self.thumb_slider.setFixedWidth(110)
+        self.thumb_slider.setToolTip('ขนาดไอคอนในตาราง')
+        self.thumb_slider.valueChanged.connect(self._apply_thumb)
+        big = QLabel()
+        big.setPixmap(theme.icon('zoom-in', 'faint').pixmap(16, 16))
+        for w in (small, self.thumb_slider, big):
+            top.addWidget(w)
+        grid_layout.addLayout(top)
+        grid_layout.addWidget(self.view, 1)
+
+        side = QScrollArea()
+        side.setWidgetResizable(True)
+        side.setWidget(self.details)
+        side.setMinimumWidth(350)
+        side.setFrameShape(QFrame.Shape.NoFrame)
+
+        splitter.addWidget(grid_card)
+        splitter.addWidget(side)
+        splitter.setStretchFactor(0, 1)
+        splitter.setSizes([860, 390])
+        layout.addWidget(splitter)
+        return page
+
+    def _apply_thumb(self, value: int):
+        value = int(value)
+        self.model.thumb = value
+        self.view.setIconSize(QSize(value, value))
+        self.view.setGridSize(thumb_grid(value))
+        self.model.reload_pixmaps()
+        self.qs.setValue('thumb', value)
 
     def _build_statusbar(self):
         sb = self.statusBar()
+        sb.setSizeGripEnabled(False)
         self.status_info = QLabel()
         sb.addWidget(self.status_info, 1)
+        self.scan_label = QLabel()
         self.scan_progress = QProgressBar()
         self.scan_progress.setRange(0, 0)
-        self.scan_progress.setFixedWidth(220)
-        self.scan_progress.setFormat('สแกน %v ไฟล์')
-        self.scan_progress.setTextVisible(True)
-        self.scan_progress.hide()
-        self.scan_cancel = QPushButton('หยุด')
+        self.scan_progress.setFixedWidth(160)
+        self.scan_progress.valueChanged.connect(lambda n: self.scan_label.setText(f'สแกน {n:,} ไฟล์'))
+        self.scan_cancel = styled(QPushButton('หยุด'), quiet=True)
         self.scan_cancel.clicked.connect(self.cancel_scan)
-        self.scan_cancel.hide()
-        sb.addPermanentWidget(self.scan_progress)
-        sb.addPermanentWidget(self.scan_cancel)
+        for w in (self.scan_label, self.scan_progress, self.scan_cancel):
+            w.hide()
+            sb.addPermanentWidget(w)
 
     def _welcome_page(self) -> QWidget:
         page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(48, 40, 48, 40)
-        title = QLabel('<h1>Vector Font</h1><p>สร้างและแก้ไขฟอนต์ไอคอน — เปิดชุดไอคอน (selection.json) '
-                       'หรือสร้างชุดใหม่ แล้วลากไฟล์ SVG / ฟอนต์มาวางเพื่อนำเข้า</p>')
-        title.setWordWrap(True)
-        layout.addWidget(title)
-        row = QHBoxLayout()
-        for text, slot in (('เปิดชุดไอคอน…', self.open_dialog), ('สร้างชุดใหม่…', self.new_project)):
-            btn = QPushButton(text)
-            btn.clicked.connect(slot)
-            row.addWidget(btn)
+        outer = QHBoxLayout(page)
+        outer.addStretch(1)
+        column = QVBoxLayout()
+        column.setSpacing(14)
+        column.addStretch(1)
+        logo = QLabel()
+        logo.setPixmap(QIcon(str(APP_ICON_FILE)).pixmap(QSize(72, 72), self.devicePixelRatioF()))
+        column.addWidget(logo)
+        column.addWidget(styled(QLabel('Vector Font'), role='h1'))
+        intro = styled(QLabel('สร้างและแก้ไขฟอนต์ไอคอน — เปิดชุดไอคอน (selection.json) หรือเริ่มชุดใหม่ '
+                              'แล้วลาก SVG หรือฟอนต์มาวางเพื่อนำเข้า'), role='muted')
+        intro.setWordWrap(True)
+        column.addWidget(intro)
+        column.addSpacing(6)
+        cards = QHBoxLayout()
+        cards.setSpacing(12)
+        options = [('folder-open', 'เปิดชุดไอคอน', 'selection.json ที่มีอยู่', self.open_dialog),
+                   ('file-plus-2', 'สร้างชุดใหม่', 'เริ่มจากชุดว่าง', self.new_project)]
         if NOWJS_SELECTION.is_file():
-            btn = QPushButton('เปิด icomoon ของ Now.js')
-            btn.setToolTip(str(NOWJS_SELECTION))
-            btn.clicked.connect(lambda: self.open_file(NOWJS_SELECTION))
-            row.addWidget(btn)
-        row.addStretch()
-        layout.addLayout(row)
-        layout.addWidget(QLabel('<b>เปิดล่าสุด</b>'))
-        self.recent_list = QListWidget()
-        self.recent_list.itemActivated.connect(lambda item: self.open_file(Path(item.text())))
-        layout.addWidget(self.recent_list)
+            options.append(('layout-grid', 'icomoon ของ Now.js', 'adminframework/Now/css',
+                            lambda: self.open_file(NOWJS_SELECTION)))
+        for icon_name, title, sub, slot in options:
+            card = styled(QPushButton(f'  {title}\n  {sub}'), card=True)
+            theme.bind(card, icon_name, 'accent')
+            card.setIconSize(QSize(26, 26))
+            card.setMinimumSize(220, 76)
+            card.clicked.connect(slot)
+            cards.addWidget(card)
+        cards.addStretch(1)
+        column.addLayout(cards)
+        column.addSpacing(10)
+        column.addWidget(styled(QLabel('เปิดล่าสุด'), role='h2'))
+        self.recent_list = styled(QListWidget(), panel=True)
+        self.recent_list.setIconSize(QSize(18, 18))
+        self.recent_list.itemActivated.connect(
+            lambda item: self.open_file(Path(item.data(Qt.ItemDataRole.UserRole))))
+        column.addWidget(self.recent_list)
+        self.recent_empty = styled(QLabel('ยังไม่มีชุดไอคอนที่เปิดล่าสุด'), role='muted')
+        column.addWidget(self.recent_empty)
+        column.addWidget(styled(QLabel('ลากไฟล์ .json มาวางที่หน้าต่างนี้เพื่อเปิดได้'), role='caption'))
+        column.addStretch(2)
+        box = QWidget()
+        box.setLayout(column)
+        box.setFixedWidth(760)
+        outer.addWidget(box)
+        outer.addStretch(1)
         return page
+
+    # ------------------------------------------------------------ ธีม / ตัวกรอง
+
+    def set_theme(self, mode: str):
+        self.qs.setValue('theme', mode)
+        self.theme_actions[mode].setChecked(True)
+        theme.apply(QApplication.instance(), mode)
+        self.model.reload_pixmaps()
+        self.view.viewport().update()
+        self.show_selection()
+
+    def _system_scheme_changed(self, *_):
+        if self.qs.value('theme', 'system') == 'system':
+            self.set_theme('system')
+
+    def set_filter(self, mode: str):
+        self.filter_chips[mode].setChecked(True)
+        self.proxy.set_mode(mode)
 
     # ------------------------------------------------------------ สถานะ
 
@@ -282,21 +460,46 @@ class MainWindow(QMainWindow):
         self.act_edit_glyph.setEnabled(selected == 1)
         self.act_ai_suggest.setEnabled(selected > 0)
         self.act_unknown.setEnabled(self.model.usage is not None)
-        self.filter_mode.setEnabled(self.model.usage is not None)
-        self.search.setEnabled(has)
+        for w in self.header_tools + [self.save_button, self.build_button, self.ai_button]:
+            w.setVisible(has)
+        self.save_button.setEnabled(has)
+        self.build_button.setEnabled(has)
+        usage = self.model.usage
+        for mode, chip in self.filter_chips.items():
+            chip.setEnabled(usage is not None or mode == 'all')
         if not has:
             self.setWindowTitle('Vector Font')
+            self.title_label.setText('Vector Font')
+            self.subtitle_label.setText('สร้างและแก้ไขฟอนต์ไอคอน')
             self.status_info.setText('')
             return
-        name = str(self.project.path) if self.project.path else 'ชุดใหม่ (ยังไม่บันทึก)'
-        self.setWindowTitle(f'{"*" if self.modified else ""}{name} — Vector Font')
-        info = (f'{self.project.family} · {len(self.model.icons)} ไอคอน · คลาส {self.project.prefix}…'
-                + (' · <b>ยังไม่บันทึก</b>' if self.modified else ''))
-        usage = self.model.usage
+        path = self.project.path
+        shown = str(path).replace(str(Path.home()), '~') if path else 'ชุดใหม่ ยังไม่บันทึก'
+        self.setWindowTitle(f'{"● " if self.modified else ""}{self.project.family} — Vector Font')
+        self.title_label.setText(self.project.family + ('  ●' if self.modified else ''))
+        self.title_label.setToolTip('ยังไม่บันทึก' if self.modified else '')
+        self.subtitle_label.setText(shown)
+        total = len(self.model.icons)
+        self.filter_chips['all'].setText(f'ทุกไอคอน  {total}')
         if usage is not None:
             unused = sum(1 for i in self.model.icons if usage.count(i.names, i.code) == 0)
-            info += f' · สแกน {usage.files:,} ไฟล์: ไม่พบที่ใช้ {unused} ไอคอน'
-        self.status_info.setText(info)
+            self.filter_chips['unused'].setText(f'ไม่พบที่ใช้  {unused}')
+            self.filter_chips['used'].setText(f'มีที่ใช้  {total - unused}')
+            for mode in ('unused', 'used'):
+                self.filter_chips[mode].setToolTip('')
+        else:
+            self.filter_chips['unused'].setText('ไม่พบที่ใช้')
+            self.filter_chips['used'].setText('มีที่ใช้')
+            for mode in ('unused', 'used'):
+                self.filter_chips[mode].setToolTip('สแกนการใช้งานก่อน (F5)')
+        info = [f'{total} ไอคอน', f'คลาส {self.project.prefix}…']
+        if selected:
+            info.append(f'เลือก {selected}')
+        if usage is not None:
+            info.append(f'สแกนแล้ว {usage.files:,} ไฟล์')
+        if self.modified:
+            info.append('ยังไม่บันทึก')
+        self.status_info.setText('  ·  '.join(info))
 
     def selected_icons(self):
         rows = sorted(self.proxy.mapToSource(i).row() for i in self.view.selectionModel().selectedIndexes())
@@ -331,18 +534,16 @@ class MainWindow(QMainWindow):
         self.model.set_project(project)
         self.settings = S.load(self.qs, project.path, project) if project else S.ProjectSettings()
         self.search.clear()
-        self.filter_mode.setCurrentIndex(0)
+        self.set_filter('all')
         self.show_selection()
 
     def maybe_save(self) -> bool:
         if not self.modified or self.project is None:
             return True
-        ans = QMessageBox.question(self, 'ยังไม่บันทึก', 'บันทึกการแก้ไขก่อนไหม',
-                                   QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
-                                   | QMessageBox.StandardButton.Cancel)
-        if ans == QMessageBox.StandardButton.Save:
+        ans = msg.ask_save(self)
+        if ans == 'save':
             return self.save()
-        return ans == QMessageBox.StandardButton.Discard
+        return ans == 'discard'
 
     def open_dialog(self):
         start = str(self.project.path.parent) if self.project and self.project.path else str(Path.home())
@@ -356,13 +557,13 @@ class MainWindow(QMainWindow):
         try:
             project = Project.load(path)
         except (OSError, ValueError) as e:
-            QMessageBox.critical(self, 'เปิดไม่ได้', f'{path}\n\n{e}')
+            msg.error(self, 'เปิดไม่ได้', f'{path}\n\n{e}')
             return False
         self.set_project(project)
         self.add_recent(path)
         issues = project.validate()
         if issues:
-            QMessageBox.warning(self, 'ต้นฉบับมีปัญหา', 'build ไม่ได้จนกว่าจะแก้:\n\n' + '\n'.join(issues[:30]))
+            msg.warn(self, 'ต้นฉบับมีปัญหา', 'build ไม่ได้จนกว่าจะแก้:\n\n' + '\n'.join(issues[:30]))
         return True
 
     def new_project(self):
@@ -377,7 +578,7 @@ class MainWindow(QMainWindow):
             project.set_family(family)
             project.set_prefix(prefix)
         except ValueError as e:
-            QMessageBox.warning(self, 'สร้างไม่ได้', str(e))
+            msg.warn(self, 'สร้างไม่ได้', str(e))
             return
         self.set_project(project, modified=True)
 
@@ -401,7 +602,7 @@ class MainWindow(QMainWindow):
         try:
             self.project.save(path)
         except OSError as e:
-            QMessageBox.critical(self, 'บันทึกไม่ได้', f'{path}\n\n{e}')
+            msg.error(self, 'บันทึกไม่ได้', f'{path}\n\n{e}')
             return False
         S.save(self.qs, path, self.settings)
         self.modified = False
@@ -429,8 +630,14 @@ class MainWindow(QMainWindow):
         for p in self.recent():
             if Path(p).is_file():
                 self.recent_menu.addAction(p, lambda p=p: self.open_file(Path(p)))
-                self.recent_list.addItem(p)
+                folder = str(Path(p).parent).replace(str(Path.home()), '~')
+                item = QListWidgetItem(theme.icon('folder', 'muted'), f'{Path(p).name}    {folder}')
+                item.setData(Qt.ItemDataRole.UserRole, p)
+                self.recent_list.addItem(item)
         self.recent_menu.setEnabled(not self.recent_menu.isEmpty())
+        self.recent_list.setVisible(self.recent_list.count() > 0)
+        self.recent_list.setFixedHeight(min(self.recent_list.count(), 6) * 38 + 12)
+        self.recent_empty.setVisible(self.recent_list.count() == 0)
 
     # ------------------------------------------------------------ แก้ไข (ย้อนกลับได้)
 
@@ -473,18 +680,18 @@ class MainWindow(QMainWindow):
                 used = {n: usage.counts[n] for n in dropped if usage.counts[n]}
                 why = ('ไม่พบที่ใช้' if not used else
                        'มีที่ใช้อยู่: ' + ', '.join(f'{self.project.prefix}{n} ({c} ที่)' for n, c in used.items()))
-            ans = QMessageBox.question(
-                self, 'เอาชื่อเดิมออก',
-                f'ชื่อ {", ".join(self.project.prefix + n for n in dropped)} จะหายไป\n{why}\n\n'
-                'ถ้าแค่อยากได้ชื่อใหม่ ให้เพิ่มต่อท้ายเป็นชื่อเรียกแทน แล้วเก็บชื่อเดิมไว้\n\nเอาออกจริงไหม')
-            if ans != QMessageBox.StandardButton.Yes:
+            if not msg.confirm(
+                    self, 'เอาชื่อเดิมออก',
+                    f'ชื่อ {", ".join(self.project.prefix + n for n in dropped)} จะหายไป\n{why}\n\n'
+                    'ถ้าแค่อยากได้ชื่อใหม่ ให้เพิ่มต่อท้ายเป็นชื่อเรียกแทน แล้วเก็บชื่อเดิมไว้',
+                    yes='เอาออก', danger=True):
                 self.show_selection()
                 return
         before = copy.deepcopy(self.project.raw)
         try:
             self.project.set_names(code, names)
         except ValueError as e:
-            QMessageBox.warning(self, 'ตั้งชื่อไม่ได้', str(e))
+            msg.warn(self, 'ตั้งชื่อไม่ได้', str(e))
             self.show_selection()
             return
         self.undo_stack.append(before)
@@ -526,7 +733,7 @@ class MainWindow(QMainWindow):
             self.project.set_glyph(icon.code, dlg.result_paths, dlg.result_width)
         except ValueError as e:
             self.project.raw = before
-            QMessageBox.warning(self, 'ใช้รูปไม่ได้', str(e))
+            msg.warn(self, 'ใช้รูปไม่ได้', str(e))
             return
         self._commit(before)
         self.model.refresh_code(icon.code)
@@ -541,7 +748,7 @@ class MainWindow(QMainWindow):
         if not ok or not name:
             return
         if not CLASS_NAME.match(name):
-            QMessageBox.warning(self, 'ชื่อไม่ถูกต้อง', 'ชื่อคลาสใช้ได้แค่ A-Z a-z 0-9 _ -')
+            msg.warn(self, 'ชื่อไม่ถูกต้อง', 'ชื่อคลาสใช้ได้แค่ A-Z a-z 0-9 _ -')
             return
         from .editor import GlyphEditor
         dlg = GlyphEditor(self, self.project, None, f'วาดไอคอนใหม่ — {self.project.prefix}{name}', self.model.icons)
@@ -563,13 +770,13 @@ class MainWindow(QMainWindow):
         issues = self.project.validate()
         if issues:
             self.project.raw = before
-            QMessageBox.critical(self, 'เพิ่มไม่ได้', '\n'.join(issues[:30]))
+            msg.error(self, 'เพิ่มไม่ได้', '\n'.join(issues[:30]))
             return
         self._commit(before)
         self.modified = True
         self.model.reload()
         self.search.clear()
-        self.filter_mode.setCurrentIndex(0)
+        self.set_filter('all')
         self.select_codes({icon.code for icon, _ in added})
         notes = [n for _, ns in added for n in ns]
         self.statusBar().showMessage(f'เพิ่ม {len(added)} ไอคอน' + (f' — {"; ".join(notes)}' if notes else ''), 8000)
@@ -585,7 +792,7 @@ class MainWindow(QMainWindow):
         try:
             path = ai.save_config(cfg)
         except OSError as e:
-            QMessageBox.critical(self, 'บันทึกไม่ได้', str(e))
+            msg.error(self, 'บันทึกไม่ได้', str(e))
             return False
         self.statusBar().showMessage(f'บันทึกค่าตั้ง AI ที่ {path}', 6000)
         return cfg.ready
@@ -593,14 +800,14 @@ class MainWindow(QMainWindow):
     def ai_client(self):
         cfg = ai.load_config()
         if not cfg.ready:
-            QMessageBox.information(self, 'AI', 'ตั้งค่า API key และโมเดลของ OpenRouter ก่อน')
+            msg.info(self, 'AI', 'ตั้งค่า API key และโมเดลของ OpenRouter ก่อน')
             if not self.ai_settings():
                 return None
             cfg = ai.load_config()
         try:
             return ai.OpenRouter.from_config(cfg)
         except ai.AiError as e:
-            QMessageBox.warning(self, 'AI', str(e))
+            msg.warn(self, 'AI', str(e))
             return None
 
     def ai_suggest(self):
@@ -612,10 +819,10 @@ class MainWindow(QMainWindow):
             return
         requests = -(-len(icons) // ai.BATCH)
         warn = '' if ai.load_config().vision else '\n\nโมเดลที่ตั้งไว้อาจดูภาพไม่ได้ (เลือกจากรายชื่อที่ "ดูภาพได้")'
-        if (len(icons) > ai.BATCH or warn) and QMessageBox.question(
+        if (len(icons) > ai.BATCH or warn) and not msg.confirm(
                 self, 'AI แนะนำชื่อและคำค้น',
-                f'ส่งภาพ {len(icons)} ไอคอนไปที่ OpenRouter ({requests} คำขอ) — คิดค่าใช้จ่ายตามบัญชี{warn}\n\nทำต่อไหม'
-        ) != QMessageBox.StandardButton.Yes:
+                f'ส่งภาพ {len(icons)} ไอคอนไปที่ OpenRouter ({requests} คำขอ) — คิดค่าใช้จ่ายตามบัญชี{warn}',
+                yes='ส่ง'):
             return
         from .ai_dialogs import SuggestDialog
         dlg = SuggestDialog(self, self.project, icons, client, self)
@@ -646,7 +853,7 @@ class MainWindow(QMainWindow):
         self.select_codes({code for code, _, _ in chosen})
         self.statusBar().showMessage(f'ใช้คำแนะนำของ AI กับ {len(chosen)} ไอคอน (ย้อนกลับได้)', 8000)
         if skipped:
-            QMessageBox.information(self, 'ชื่อเรียกแทนที่ไม่ได้เพิ่ม', '\n'.join(skipped))
+            msg.info(self, 'ชื่อเรียกแทนที่ไม่ได้เพิ่ม', '\n'.join(skipped))
 
     def ai_examples(self) -> list:
         """ตัวอย่างสไตล์: ไอคอนที่เลือก หรือไอคอนขนาด path ปานกลางในชุด 4 ตัว"""
@@ -684,7 +891,7 @@ class MainWindow(QMainWindow):
             if used:
                 text += '\n\nมีที่ใช้อยู่:\n' + '\n'.join(f'  {i.name}: {c} ที่' for i, c in used[:12])
         text += '\n\ncodepoint ที่ลบจะไม่ถูกแจกให้ไอคอนใหม่'
-        if QMessageBox.question(self, 'ลบไอคอน', text) != QMessageBox.StandardButton.Yes:
+        if not msg.confirm(self, 'ลบไอคอน', text, yes='ลบ', danger=True):
             return
         self.checkpoint()
         self.project.remove({i.code for i in icons})
@@ -712,7 +919,7 @@ class MainWindow(QMainWindow):
         try:
             from .importer import import_sources
         except ImportError as e:
-            QMessageBox.critical(self, 'นำเข้าไม่ได้', f'ขาดไลบรารี ({e.name}) — ติดตั้งด้วย install.sh')
+            msg.error(self, 'นำเข้าไม่ได้', f'ขาดไลบรารี ({e.name}) — ติดตั้งด้วย install.sh')
             return
         keep_codes, names_css = False, []
         if any(p.suffix.lower() in FONT_LIKE for p in paths):
@@ -730,7 +937,7 @@ class MainWindow(QMainWindow):
             QApplication.restoreOverrideCursor()
         if issues:
             self.project.raw = before
-            QMessageBox.critical(self, 'นำเข้าไม่ได้', '\n'.join(issues[:30]))
+            msg.error(self, 'นำเข้าไม่ได้', '\n'.join(issues[:30]))
             return
         if added:
             self.undo_stack.append(before)
@@ -739,7 +946,7 @@ class MainWindow(QMainWindow):
             self.modified = True
             self.model.reload()
             self.search.clear()
-            self.filter_mode.setCurrentIndex(0)
+            self.set_filter('all')
             self.select_codes({icon.code for icon, _ in added})
         lines = [f'· {n}' for n in result.notes]
         for icon, notes in added:
@@ -772,7 +979,7 @@ class MainWindow(QMainWindow):
             return
         roots = [r for r in self.settings.scan_roots if Path(r).is_dir()]
         if not roots:
-            QMessageBox.information(self, 'สแกนการใช้งาน', 'ตั้งโฟลเดอร์ที่จะสแกนก่อน')
+            msg.info(self, 'สแกนการใช้งาน', 'ตั้งโฟลเดอร์ที่จะสแกนก่อน')
             self.open_settings()
             return
         self.cancel_scan()
@@ -780,8 +987,8 @@ class MainWindow(QMainWindow):
         self.scan_thread.progress.connect(self.scan_progress.setValue)
         self.scan_thread.done.connect(self.scan_done)
         self.scan_progress.setRange(0, 0)
-        self.scan_progress.show()
-        self.scan_cancel.show()
+        for w in (self.scan_label, self.scan_progress, self.scan_cancel):
+            w.show()
         self.statusBar().showMessage('กำลังสแกน ' + ', '.join(roots))
         self.scan_thread.start()
 
@@ -790,16 +997,16 @@ class MainWindow(QMainWindow):
             self.scan_thread.cancel()
             self.scan_thread.wait()
             self.scan_thread = None
-        self.scan_progress.hide()
-        self.scan_cancel.hide()
+        for w in (self.scan_label, self.scan_progress, self.scan_cancel):
+            w.hide()
 
     def scan_done(self, usage: scanner.Usage):
         if self.sender() is not self.scan_thread:
             return          # ผลของการสแกนที่ถูกยกเลิก
         self.scan_thread.wait()
         self.scan_thread = None
-        self.scan_progress.hide()
-        self.scan_cancel.hide()
+        for w in (self.scan_label, self.scan_progress, self.scan_cancel):
+            w.hide()
         if usage.cancelled:
             self.statusBar().showMessage('หยุดสแกนแล้ว', 5000)
             return
@@ -851,7 +1058,7 @@ class MainWindow(QMainWindow):
             files = build.write(result, self.project, out)
         except (OSError, ValueError) as e:
             QApplication.restoreOverrideCursor()
-            QMessageBox.critical(self, 'Build ไม่ได้', str(e))
+            msg.error(self, 'Build ไม่ได้', str(e))
             return
         QApplication.restoreOverrideCursor()
         text = '\n'.join(f'{f}  ({f.stat().st_size:,} ไบต์)' for f in files)
@@ -864,7 +1071,7 @@ class MainWindow(QMainWindow):
             return
         s = self.settings
         if not s.ref_font or not Path(s.ref_font).is_file():
-            QMessageBox.information(self, 'ตรวจเทียบของเดิม', 'ตั้งค่าฟอนต์เดิมที่ใช้เทียบก่อน')
+            msg.info(self, 'ตรวจเทียบของเดิม', 'ตั้งค่าฟอนต์เดิมที่ใช้เทียบก่อน')
             self.open_settings()
             return
         from .verify import verify
@@ -875,7 +1082,7 @@ class MainWindow(QMainWindow):
             report = verify(self.project, ttf, s.ref_font, s.ref_css if Path(s.ref_css).is_file() else None, uses)
         except (OSError, ValueError) as e:
             QApplication.restoreOverrideCursor()
-            QMessageBox.critical(self, 'ตรวจไม่ได้', str(e))
+            msg.error(self, 'ตรวจไม่ได้', str(e))
             return
         QApplication.restoreOverrideCursor()
         ReportDialog(self, 'ผลตรวจเทียบของเดิม', report.render(), ok=report.ok).exec()
@@ -885,7 +1092,7 @@ class MainWindow(QMainWindow):
             return False
         issues = self.project.validate()
         if issues:
-            QMessageBox.warning(self, 'ต้นฉบับมีปัญหา', '\n'.join(issues[:30]))
+            msg.warn(self, 'ต้นฉบับมีปัญหา', '\n'.join(issues[:30]))
         return not issues
 
     def open_preview(self):
@@ -904,10 +1111,10 @@ class MainWindow(QMainWindow):
             return
         family, prefix, settings = dlg.values()
         if family != self.project.family or prefix != self.project.prefix:
-            if prefix != self.project.prefix and QMessageBox.question(
+            if prefix != self.project.prefix and not msg.confirm(
                     self, 'เปลี่ยนคำนำหน้าคลาส',
                     f'คลาสทุกตัวจะเปลี่ยนจาก {self.project.prefix}… เป็น {prefix}…\n'
-                    'หน้าเว็บที่ใช้ชื่อเดิมจะไม่มีไอคอน — เปลี่ยนจริงไหม') != QMessageBox.StandardButton.Yes:
+                    'หน้าเว็บที่ใช้ชื่อเดิมจะไม่มีไอคอน', yes='เปลี่ยน', danger=True):
                 return
             before = copy.deepcopy(self.project.raw)
             try:
@@ -915,7 +1122,7 @@ class MainWindow(QMainWindow):
                 self.project.set_prefix(prefix)
             except ValueError as e:
                 self.project.raw = before
-                QMessageBox.warning(self, 'ตั้งค่าไม่ได้', str(e))
+                msg.warn(self, 'ตั้งค่าไม่ได้', str(e))
                 return
             self.undo_stack.append(before)
             self.redo_stack.clear()
@@ -943,14 +1150,15 @@ class MainWindow(QMainWindow):
         try:
             path = install()
         except OSError as e:
-            QMessageBox.critical(self, 'เพิ่มในเมนูไม่ได้', str(e))
+            msg.error(self, 'เพิ่มในเมนูไม่ได้', str(e))
             return
-        QMessageBox.information(self, 'เพิ่มในเมนูโปรแกรม', f'เพิ่มแล้ว: {path}')
+        msg.info(self, 'เพิ่มในเมนูโปรแกรม', f'เพิ่มแล้ว: {path}')
 
     def about(self):
-        QMessageBox.about(self, 'Vector Font',
-                          f'<b>Vector Font</b> {__version__}<br>สร้างและแก้ไขฟอนต์ไอคอน<br><br>'
-                          'ต้นฉบับ: selection.json (IcoMoon) · ผลลัพธ์: WOFF2 + TTF + CSS')
+        msg.info(self, 'Vector Font',
+                 f'Vector Font {__version__}\nสร้างและแก้ไขฟอนต์ไอคอน\n\n'
+                 'ต้นฉบับ: selection.json (IcoMoon) · ผลลัพธ์: WOFF2 + TTF + CSS\n'
+                 'ฟอนต์ Sarabun/Kanit (SIL OFL) · ไอคอน Lucide (ISC)')
 
     def closeEvent(self, event):
         if not self.maybe_save():
@@ -961,27 +1169,12 @@ class MainWindow(QMainWindow):
         event.accept()
 
 
-def apply_dark_palette(app: QApplication):
-    pal = QPalette()
-    for role, col in ((QPalette.ColorRole.Window, '#202226'), (QPalette.ColorRole.WindowText, '#e8e8e8'),
-                      (QPalette.ColorRole.Base, '#17181b'), (QPalette.ColorRole.AlternateBase, '#26282d'),
-                      (QPalette.ColorRole.Text, '#e8e8e8'), (QPalette.ColorRole.Button, '#2c2f35'),
-                      (QPalette.ColorRole.ButtonText, '#e8e8e8'), (QPalette.ColorRole.Highlight, '#2f6fb5'),
-                      (QPalette.ColorRole.HighlightedText, '#ffffff'), (QPalette.ColorRole.ToolTipBase, '#2c2f35'),
-                      (QPalette.ColorRole.ToolTipText, '#e8e8e8'), (QPalette.ColorRole.PlaceholderText, '#8a8f98'),
-                      (QPalette.ColorRole.Mid, '#4a4e57')):
-        pal.setColor(role, QColor(col))
-    for role in (QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText, QPalette.ColorRole.WindowText):
-        pal.setColor(QPalette.ColorGroup.Disabled, role, QColor('#6b6f78'))
-    app.setPalette(pal)
-
-
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_ID)
     app.setDesktopFileName(APP_ID)
-    app.setStyle('Fusion')
-    apply_dark_palette(app)
+    theme.load_fonts()
+    theme.apply(app, QSettings(APP_ID, 'gui').value('theme', 'system'))
     app.setWindowIcon(QIcon.fromTheme(APP_ID, QIcon(str(APP_ICON_FILE))))
     win = MainWindow()
     args = app.arguments()[1:]

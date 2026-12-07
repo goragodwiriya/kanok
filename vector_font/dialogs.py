@@ -4,12 +4,24 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QUrl
-from PySide6.QtGui import QDesktopServices, QFontDatabase
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
 
+from . import theme
 from .project import Project
 from .settings import ProjectSettings
+from .theme import styled
+
+
+def action_buttons(dialog: QDialog, ok: str = 'ตกลง', cancel: str = 'ยกเลิก') -> QDialogButtonBox:
+    """ปุ่มภาษาไทย (Qt ไม่มีคำแปลไทยของปุ่มมาตรฐาน) — ปุ่มยืนยันเป็นปุ่มหลัก"""
+    box = QDialogButtonBox()
+    styled(box.addButton(ok, QDialogButtonBox.ButtonRole.AcceptRole), primary=True).setDefault(True)
+    styled(box.addButton(cancel, QDialogButtonBox.ButtonRole.RejectRole), quiet=True)
+    box.accepted.connect(dialog.accept)
+    box.rejected.connect(dialog.reject)
+    return box
 
 
 class ReportDialog(QDialog):
@@ -20,18 +32,24 @@ class ReportDialog(QDialog):
         self.setWindowTitle(title)
         self.resize(760, 520)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 16, 18, 14)
+        layout.setSpacing(10)
+        top = QHBoxLayout()
+        top.addWidget(styled(QLabel(title), role='h2'))
+        top.addStretch()
         if ok is not None:
-            head = QLabel('ผ่าน' if ok else 'ไม่ผ่าน — ห้ามนำไปใช้')
-            head.setStyleSheet(f'font-weight:bold; font-size:15px; color:{"#7fd38a" if ok else "#ff6b6b"}')
-            layout.addWidget(head)
+            head = styled(QLabel('✓ ผ่าน' if ok else '✕ ไม่ผ่าน — ห้ามนำไปใช้'), role='ok' if ok else 'bad')
+            top.addWidget(head)
+        layout.addLayout(top)
         body = QPlainTextEdit(text)
         body.setReadOnly(True)
-        body.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         layout.addWidget(body)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons = QDialogButtonBox()
+        styled(buttons.addButton('ปิด', QDialogButtonBox.ButtonRole.RejectRole), primary=True)
         buttons.rejected.connect(self.reject)
         if folder is not None:
             open_btn = buttons.addButton('เปิดโฟลเดอร์', QDialogButtonBox.ButtonRole.ActionRole)
+            theme.bind(open_btn, 'folder-open')
             open_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder))))
         layout.addWidget(buttons)
 
@@ -79,10 +97,7 @@ class ImportOptionsDialog(QDialog):
         form.addRow(self.keep)
         form.addRow('CSS สำหรับชื่อ', self.names_css)
         form.addRow(hint)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        form.addRow(buttons)
+        form.addRow(action_buttons(self))
 
     def values(self) -> tuple[bool, list[str]]:
         css = self.names_css.text()
@@ -98,10 +113,7 @@ class NewProjectDialog(QDialog):
         form = QFormLayout(self)
         form.addRow('font-family', self.family)
         form.addRow('คำนำหน้าคลาส', self.prefix)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        form.addRow(buttons)
+        form.addRow(action_buttons(self))
 
     def values(self) -> tuple[str, str]:
         return self.family.text().strip(), self.prefix.text().strip()
@@ -128,23 +140,20 @@ class SettingsDialog(QDialog):
         self.skip_dirs = QLineEdit(', '.join(settings.skip_dirs))
 
         form = QFormLayout(self)
-        form.addRow(QLabel('<b>ฟอนต์</b> (บันทึกใน selection.json)'))
+        form.addRow(styled(QLabel('ฟอนต์ (บันทึกใน selection.json)'), role='h3'))
         form.addRow('font-family', self.family)
         form.addRow('คำนำหน้าคลาส', self.prefix)
-        form.addRow(QLabel('<b>Build</b>'))
+        form.addRow(styled(QLabel('BUILD'), role='h3'))
         form.addRow('โฟลเดอร์ผลลัพธ์', self.output_dir)
         form.addRow('path ฟอนต์ใน CSS', self.font_url)
-        form.addRow(QLabel('<b>ตรวจเทียบของเดิม</b>'))
+        form.addRow(styled(QLabel('ตรวจเทียบของเดิม'), role='h3'))
         form.addRow('ฟอนต์เดิม', self.ref_font)
         form.addRow('CSS ที่กำหนดคลาส', self.ref_css)
         form.addRow('CSS ที่อ้าง codepoint\n(บรรทัดละไฟล์)', self.uses_css)
-        form.addRow(QLabel('<b>สแกนการใช้งาน</b>'))
+        form.addRow(styled(QLabel('สแกนการใช้งาน'), role='h3'))
         form.addRow('โฟลเดอร์ที่สแกน\n(บรรทัดละโฟลเดอร์)', self.scan_roots)
         form.addRow('ข้ามโฟลเดอร์ชื่อ', self.skip_dirs)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        form.addRow(buttons)
+        form.addRow(action_buttons(self))
 
     def values(self) -> tuple[str, str, ProjectSettings]:
         lines = lambda w: [x.strip() for x in w.toPlainText().splitlines() if x.strip()]

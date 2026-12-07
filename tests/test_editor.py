@@ -13,9 +13,9 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 try:
     from PySide6.QtCore import QSettings, Qt
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
+    from PySide6.QtWidgets import QApplication, QDialog
 
-    from vector_font import build, gui
+    from vector_font import build, gui, msg
     from vector_font.editor import GlyphEditor
     from vector_font.verify import verify
 except ImportError:
@@ -115,7 +115,7 @@ class EditorTest(unittest.TestCase):
 
     def test_empty_glyph_refused(self):
         dlg = self.editor()
-        with mock.patch.object(QMessageBox, 'warning') as warn:
+        with mock.patch.object(msg, 'warn') as warn:
             dlg.accept()
         warn.assert_called_once()
         self.assertNotEqual(dlg.result(), QDialog.DialogCode.Accepted)

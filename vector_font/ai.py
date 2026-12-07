@@ -261,7 +261,7 @@ def _clean_words(values, limit: int) -> list[str]:
 def suggest(client: OpenRouter, items: list[tuple[str, bytes, list[str]]],
             progress: Callable[[int, int], None] | None = None) -> tuple[dict[str, Suggestion], float]:
     """items = [(รหัสอ้างอิง, PNG, ชื่อปัจจุบัน)] → ({รหัส: Suggestion}, ค่าใช้จ่ายรวม USD)"""
-    from .importer import slug
+    from .project import slug
     results: dict[str, Suggestion] = {}
     cost = 0.0
     for start in range(0, len(items), BATCH):
@@ -323,7 +323,8 @@ def _example_svgs(examples: list[tuple[str, list[str], float]]) -> list[str]:
 def generate(client: OpenRouter, prompt: str, examples: list[tuple[str, list[str], float]], count: int = 4,
              height: float = 1024) -> list[Candidate]:
     """ขอ SVG count แบบพร้อมกัน — แต่ละแบบแปลงด้วย svg_to_icon (เส้น → รูปทึบ, รวมเป็นสีเดียว)"""
-    from .importer import slug, svg_to_icon
+    from .importer import svg_to_icon
+    from .project import slug
     shots = _example_svgs(examples)
     user = ('Style examples from the same icon set:\n' + '\n'.join(shots) + '\n\n' if shots else '') + \
         f'Draw this icon: {prompt.strip()}'

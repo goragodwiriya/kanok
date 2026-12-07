@@ -30,6 +30,11 @@
 
 เปิดจากเมนู "Vector Font" หรือ `bin/vector-font-gui [selection.json]`
 
+- **หน้าตา**: ธีมสว่าง/มืด ตามระบบเป็นค่าเริ่มต้น (เปลี่ยนได้ที่เมนู ⋯ → ธีม และเปลี่ยนตามระบบทันที)
+  · ฟอนต์ Sarabun + Kanit ชุดเดียวกับเว็บ Now.js · ไอคอน Lucide · แถบหัวมีปุ่มหลัก (บันทึก, Build) เมนู AI และเมนู ⋯
+  แทนแถบเมนูเดิม (คีย์ลัดใช้ได้ครบ) · กล่องข้อความและปุ่มเป็นภาษาไทย ปุ่มยืนยันการลบเป็นสีแดง
+- สี ระยะ และสไตล์ทั้งหมดอยู่ที่ `vector_font/theme.py` (ค่าสีของธีมสว่าง/มืด + stylesheet เดียว)
+
 - **ตารางไอคอน** ค้นจากชื่อ แท็ก หรือ codepoint (`e967`, `\e967`) · เลือกหลายตัวได้
 - **แผงรายละเอียด** รูปใหญ่พร้อมกรอบ em และเส้นฐาน, ตัวอย่าง 16/24/32/48px, แก้ชื่อคลาส
   (ชื่อแรก = ชื่อหลัก ที่เหลือ = ชื่อเรียกแทน) และแท็ก, คัดลอกคลาส/codepoint · codepoint แก้ไม่ได้
@@ -128,6 +133,11 @@ bin/vector-font preview my.json -o my.html
 
 ชุด round-trip ใช้ icomoon ของ Now.js เป็นตัวเทียบ (ทั้ง build จาก selection.json และนำเข้าจาก icomoon.ttf)
 และให้ Chrome โหลด WOFF2 จริง (ผ่าน OTS ของเบราว์เซอร์) — ไม่มีไฟล์, Chrome หรือ picosvg จะข้ามชุดนั้น
+
+## สิ่งที่นำมาใช้
+
+- ฟอนต์ Sarabun และ Kanit — SIL Open Font License 1.1 (`assets/fonts/OFL-*.txt`) จาก google/fonts
+- ไอคอน Lucide (lucide-static 1.88.0) — ISC (`assets/icons/LICENSE`)
 
 ## ลำดับงาน
 

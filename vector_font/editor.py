@@ -15,20 +15,21 @@ import math
 from typing import Callable
 
 from fontTools.pens.qtPen import QtPen
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import (QAction, QActionGroup, QColor, QGuiApplication, QKeySequence, QPainter, QPainterPath,
-                           QPalette, QPen, QTransform)
-from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout,
-                               QInputDialog, QLabel, QMessageBox, QSpinBox, QToolBar, QVBoxLayout, QWidget)
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import (QAction, QActionGroup, QColor, QGuiApplication, QKeySequence, QPainter, QPainterPath, QPen,
+                           QTransform)
+from PySide6.QtWidgets import (QCheckBox, QDialog, QDoubleSpinBox, QFrame, QHBoxLayout, QInputDialog, QLabel,
+                               QPushButton, QSpinBox, QToolBar, QVBoxLayout, QWidget)
 
+from . import msg, theme
 from .glyph import Contour, Glyph, Node, Point, Ref
 from .project import PATH_DATA, Icon, Project
-from .widgets import GUIDE, SAMPLE_SIZES, render
+from .theme import styled
+from .widgets import SAMPLE_SIZES, render
 
 HIT = 7.0           # ระยะ (พิกเซล) ที่ถือว่าคลิกโดนจุด/handle
 NODE_R = 4.5
 HANDLE_R = 3.5
-ADVANCE = QColor('#4f8fdb')
 
 
 def _dist(a: QPointF, b: QPointF) -> float:
@@ -370,38 +371,39 @@ class GlyphCanvas(QWidget):
     # ------------------------------------------------------------ วาด
 
     def paintEvent(self, event):
+        t = theme.tokens()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        pal = self.palette()
-        p.fillRect(self.rect(), pal.color(QPalette.ColorRole.Base))
-        t = QTransform(self.zoom, 0, 0, self.zoom, self.pan.x(), self.pan.y())
-        self._paint_grid(p)
-        p.setTransform(t)
+        p.fillRect(self.rect(), QColor(t.canvas))
+        self._paint_grid(p, t)
+        p.setTransform(QTransform(self.zoom, 0, 0, self.zoom, self.pan.x(), self.pan.y()))
         em = self.em_rect()
-        p.setPen(QPen(pal.color(QPalette.ColorRole.Mid), 0))
+        p.setPen(QPen(QColor(t.strong), 0))
         p.drawRect(em)
-        p.setPen(QPen(GUIDE, 0, Qt.PenStyle.DashLine))
+        p.setPen(QPen(QColor(t.warning), 0, Qt.PenStyle.DashLine))
         p.drawLine(QPointF(-self.glyph.width * 0.15, self.baseline), QPointF(self.glyph.width * 1.15, self.baseline))
-        p.setPen(QPen(ADVANCE, 0, Qt.PenStyle.DashLine))
+        p.setPen(QPen(QColor(t.accent), 0, Qt.PenStyle.DashLine))
         p.drawLine(QPointF(self.glyph.width, em.top()), QPointF(self.glyph.width, em.bottom()))
         path = self.qpath()
-        fill = QColor(pal.color(QPalette.ColorRole.Text))
-        fill.setAlpha(90)
+        fill = QColor(t.text)
+        fill.setAlpha(46)
         p.fillPath(path, fill)
-        p.setPen(QPen(pal.color(QPalette.ColorRole.Highlight).lighter(130), 0))
+        outline = QPen(QColor(t.accent), 1.5)
+        outline.setCosmetic(True)
+        p.setPen(outline)
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(path)
         p.resetTransform()
-        self._paint_nodes(p, pal)
-        self._paint_tools(p, pal)
+        self._paint_nodes(p, t)
+        self._paint_tools(p, t)
 
-    def _paint_grid(self, p: QPainter):
+    def _paint_grid(self, p: QPainter, t):
         spacing = self.step * self.zoom
         if spacing < 8:
             return
         x0, y0 = self.to_icon(QPointF(0, 0))
         x1, y1 = self.to_icon(QPointF(self.width(), self.height()))
-        p.setPen(QPen(QColor(255, 255, 255, 14), 1))
+        p.setPen(QPen(QColor(t.grid), 1))
         x = math.floor(x0 / self.step) * self.step
         while x <= x1:
             sx = self.screen((x, 0)).x()
@@ -413,8 +415,8 @@ class GlyphCanvas(QWidget):
             p.drawLine(QPointF(0, sy), QPointF(self.width(), sy))
             y += self.step
 
-    def _paint_nodes(self, p: QPainter, pal: QPalette):
-        handle_pen = QPen(QColor('#8a8f98'), 1)
+    def _paint_nodes(self, p: QPainter, t):
+        accent = QColor(t.accent)
         for r in self.selection:
             if r[0] >= len(self.glyph.contours) or r[1] >= len(self.glyph.contours[r[0]].nodes):
                 continue
@@ -423,31 +425,34 @@ class GlyphCanvas(QWidget):
             for h in (n.cin, n.cout):
                 if h:
                     hs = self.screen(h)
-                    p.setPen(handle_pen)
+                    p.setPen(QPen(QColor(t.faint), 1))
                     p.drawLine(s, hs)
-                    p.setBrush(QColor('#e6b84d'))
+                    p.setPen(QPen(accent, 1.5))
+                    p.setBrush(QColor(t.surface))
                     p.drawEllipse(hs, HANDLE_R, HANDLE_R)
-        text = pal.color(QPalette.ColorRole.Text)
-        high = pal.color(QPalette.ColorRole.Highlight).lighter(140)
         for ci, c in enumerate(self.glyph.contours):
             for ni, n in enumerate(c.nodes):
                 s = self.screen(n.pos)
                 selected = (ci, ni) in self.selection
-                p.setPen(QPen(text, 1))
-                p.setBrush(high if selected else pal.color(QPalette.ColorRole.Base))
+                p.setPen(QPen(accent, 1.5))
+                p.setBrush(accent if selected else QColor(t.surface))
                 r = NODE_R + (1 if ni == 0 else 0)      # จุดแรกใหญ่กว่า (จุดเริ่มของ contour)
                 if n.smooth:
                     p.drawEllipse(s, r, r)
                 else:
-                    p.drawRect(QRectF(s.x() - r, s.y() - r, 2 * r, 2 * r))
+                    p.drawRoundedRect(QRectF(s.x() - r, s.y() - r, 2 * r, 2 * r), 1.5, 1.5)
 
-    def _paint_tools(self, p: QPainter, pal: QPalette):
+    def _paint_tools(self, p: QPainter, t):
         d = self.drag
-        dash = QPen(pal.color(QPalette.ColorRole.Highlight).lighter(140), 1, Qt.PenStyle.DashLine)
+        dash = QPen(QColor(t.accent), 1, Qt.PenStyle.DashLine)
         p.setBrush(Qt.BrushStyle.NoBrush)
         if d and d['kind'] == 'band':
+            band = QColor(t.accent)
+            band.setAlpha(24)
+            rect = QRectF(d['start'], d['end']).normalized()
+            p.fillRect(rect, band)
             p.setPen(dash)
-            p.drawRect(QRectF(d['start'], d['end']).normalized())
+            p.drawRect(rect)
         elif d and d['kind'] == 'shape':
             p.setPen(dash)
             rect = QRectF(self.screen(d['start']), self.screen(d['end'])).normalized()
@@ -465,7 +470,7 @@ class GlyphEditor(QDialog):
     def __init__(self, parent, project: Project, icon: Icon | None, title: str, others: list[Icon] = ()):
         super().__init__(parent)
         self.setWindowTitle(title)
-        self.resize(1100, 760)
+        self.resize(1180, 800)
         self.project = project
         self.others = [i for i in others if icon is None or i.code != icon.code]
         self.grid_cells = icon.grid if icon else 0
@@ -481,131 +486,186 @@ class GlyphEditor(QDialog):
         self.canvas = GlyphCanvas(glyph, -shift, project.height, m.ascent / m.scale - shift, self._before_change)
         self.canvas.edited.connect(self._after_change)
         self.canvas.selection_changed.connect(self._update_info)
-        self.canvas.cursor_moved.connect(lambda x, y: self.pos_label.setText(f'x {x:.0f}  y {y:.0f}'))
+        self.canvas.cursor_moved.connect(lambda x, y: self.pos_label.setText(f'x {x:.0f}   y {y:.0f}'))
 
-        layout = QVBoxLayout(self)
-        layout.addWidget(self._toolbar())
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+        root.addWidget(self._header(title, icon))
         body = QHBoxLayout()
-        body.addWidget(self.canvas, 1)
+        body.setContentsMargins(12, 12, 12, 0)
+        body.setSpacing(12)
+        body.addWidget(self._tool_rail())
+        frame = styled(QFrame(), card=True)
+        inner = QVBoxLayout(frame)
+        inner.setContentsMargins(1, 1, 1, 1)
+        inner.addWidget(self.canvas)
+        body.addWidget(frame, 1)
         body.addWidget(self._side_panel())
-        layout.addLayout(body, 1)
-        buttons = QDialogButtonBox()
-        buttons.addButton('ใช้รูปนี้', QDialogButtonBox.ButtonRole.AcceptRole)
-        buttons.addButton('ยกเลิก', QDialogButtonBox.ButtonRole.RejectRole)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
+        root.addLayout(body, 1)
+        footer = QHBoxLayout()
+        footer.setContentsMargins(16, 10, 12, 12)
+        self.pos_label = styled(QLabel(), role='caption')
+        footer.addWidget(self.pos_label)
+        footer.addStretch()
+        cancel = styled(QPushButton('ยกเลิก'), quiet=True)
+        cancel.clicked.connect(self.reject)
+        use = styled(QPushButton('ใช้รูปนี้'), primary=True)
+        theme.bind(use, 'check', 'on_accent')
+        use.setDefault(True)
+        use.clicked.connect(self.accept)
+        footer.addWidget(cancel)
+        footer.addWidget(use)
+        root.addLayout(footer)
         self._refresh()
         self.canvas.setFocus()
 
     # ------------------------------------------------------------ โครงหน้าจอ
 
-    def _act(self, text: str, slot, shortcut=None, tip: str = '') -> QAction:
+    def _act(self, text: str, slot, shortcut=None, tip: str = '', icon: str = '') -> QAction:
         act = QAction(text, self)
+        if icon:
+            theme.bind(act, icon)
         if shortcut:
             act.setShortcut(QKeySequence(shortcut))
             act.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
-        act.setToolTip(f'{tip or text}' + (f' ({QKeySequence(shortcut).toString()})' if shortcut else ''))
+        keys = act.shortcut().toString(QKeySequence.SequenceFormat.NativeText)
+        act.setToolTip(f'{tip or text}' + (f'  ({keys})' if keys else ''))
         act.triggered.connect(slot)
         self.addAction(act)
         return act
 
-    def _toolbar(self) -> QWidget:
-        """สองแถว: เครื่องมือ + แก้จุด / รวม-เจาะ + พลิกหมุน + เพิ่มรูป"""
-        tb = QToolBar()
-        tb2 = QToolBar()
+    @staticmethod
+    def _bar(vertical: bool = False) -> QToolBar:
+        bar = QToolBar()
+        bar.setIconSize(QSize(20, 20))
+        bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        if vertical:
+            bar.setOrientation(Qt.Orientation.Vertical)
+        return bar
+
+    def _header(self, title: str, icon: Icon | None) -> QFrame:
+        head = QFrame()
+        head.setObjectName('Header')
+        row = QHBoxLayout(head)
+        row.setContentsMargins(16, 8, 12, 8)
+        names = QVBoxLayout()
+        names.setSpacing(0)
+        names.addWidget(styled(QLabel(title.split(' — ')[-1]), role='title'))
+        names.addWidget(styled(QLabel('แก้รูปไอคอน' if icon else 'วาดไอคอนใหม่'), role='caption'))
+        row.addLayout(names)
+        row.addStretch()
+        bar = self._bar()
+        self.act_undo = self._act('ย้อนกลับ', self.undo, QKeySequence.StandardKey.Undo, icon='undo-2')
+        self.act_redo = self._act('ทำซ้ำ', self.redo, QKeySequence.StandardKey.Redo, icon='redo-2')
+        groups = [
+            [self.act_undo, self.act_redo],
+            [self._act('ลบจุด', self.delete_nodes, QKeySequence.StandardKey.Delete, icon='trash-2'),
+             self._act('จุดโค้ง/มุม', self.toggle_smooth, 'S', 'สลับจุดที่เลือกเป็นจุดโค้งต่อเนื่อง/จุดมุม', 'spline'),
+             self._act('ตัด handle', self.retract, 'Shift+S', 'ตัด handle — ช่วงที่ติดจุดที่เลือกเป็นเส้นตรง',
+                       'scissors'),
+             self._act('กลับทิศ', self.reverse, 'Ctrl+R',
+                       'กลับทิศ contour ที่เลือก — contour ในที่วนทิศตรงข้ามกับตัวนอกจะเป็นรู', 'arrow-right-left')],
+            [self._act('รวม', lambda: self.boolean('union'), 'Ctrl+U',
+                       'รวม contour ที่เลือก (ไม่เลือก = ทั้งรูป: ลบเส้นที่ซ้อนกัน รูยังเป็นรู)', 'squares-unite'),
+             self._act('เจาะ', lambda: self.boolean('subtract'), 'Ctrl+J',
+                       'เจาะ — contour ที่วาดทีหลังสุดในที่เลือก ลบออกจากที่เหลือ', 'squares-subtract'),
+             self._act('ส่วนที่ซ้อน', lambda: self.boolean('intersect'), 'Ctrl+K',
+                       'เหลือเฉพาะส่วนที่ contour ที่วาดทีหลังสุดซ้อนกับที่เหลือ', 'squares-intersect')],
+            [self._act('พลิกซ้าย-ขวา', lambda: self.about('flip_h'), 'H', icon='flip-horizontal-2'),
+             self._act('พลิกบน-ล่าง', lambda: self.about('flip_v'), 'Shift+H', icon='flip-vertical-2'),
+             self._act('หมุนตามเข็ม 90°', lambda: self.about('rotate_cw'), ']', icon='rotate-cw'),
+             self._act('หมุนทวนเข็ม 90°', lambda: self.about('rotate_ccw'), '[', icon='rotate-ccw'),
+             self._act('จัดกลาง', self.center, 'C', 'ย้ายให้อยู่กลางกรอบไอคอน', 'crosshair')],
+            [self._act('วาง SVG', self.paste_svg, QKeySequence.StandardKey.Paste,
+                       'วางรูปจาก SVG หรือ path data ในคลิปบอร์ด', 'clipboard-paste'),
+             self._act('เพิ่มจากไอคอน…', self.add_from_icon, 'Ctrl+Shift+A',
+                       'คัดลอกรูปจากไอคอนอื่นในชุดมาประกอบ', 'shapes')],
+        ]
+        for i, group in enumerate(groups):
+            if i:
+                bar.addSeparator()
+            bar.addActions(group)
+        self._act('เลือกทุกจุด', self.select_all, QKeySequence.StandardKey.SelectAll)
+        row.addWidget(bar)
+        return head
+
+    def _tool_rail(self) -> QFrame:
+        rail = styled(QFrame(), card=True)
+        layout = QVBoxLayout(rail)
+        layout.setContentsMargins(6, 8, 6, 8)
+        bar = self._bar(vertical=True)
         group = QActionGroup(self)
         self.tool_actions = {}
-        for tool, text, key in (('select', 'เลือก', 'V'), ('pen', 'ปากกา', 'P'),
-                                ('rect', 'สี่เหลี่ยม', 'R'), ('ellipse', 'วงรี', 'E')):
-            act = self._act(text, lambda _=False, t=tool: self.canvas.set_tool(t), key)
+        for tool, text, key, icon_name in (('select', 'เลือก/ย้าย', 'V', 'mouse-pointer-2'),
+                                           ('pen', 'ปากกา', 'P', 'pen-tool'),
+                                           ('rect', 'สี่เหลี่ยม', 'R', 'square'),
+                                           ('ellipse', 'วงรี', 'E', 'circle')):
+            act = self._act(text, lambda _=False, t=tool: self.canvas.set_tool(t), key, icon=icon_name)
             act.setCheckable(True)
             group.addAction(act)
-            tb.addAction(act)
+            bar.addAction(act)
             self.tool_actions[tool] = act
         self.tool_actions['select'].setChecked(True)
-        tb.addSeparator()
-        self.act_undo = self._act('ย้อนกลับ', self.undo, QKeySequence.StandardKey.Undo)
-        self.act_redo = self._act('ทำซ้ำ', self.redo, QKeySequence.StandardKey.Redo)
-        tb.addActions([self.act_undo, self.act_redo])
-        tb.addSeparator()
-        tb.addAction(self._act('ลบจุด', self.delete_nodes, QKeySequence.StandardKey.Delete))
-        tb.addAction(self._act('จุดโค้ง/มุม', self.toggle_smooth, 'S', 'สลับจุดที่เลือกเป็นจุดโค้งต่อเนื่อง/จุดมุม'))
-        tb.addAction(self._act('ตัด handle', self.retract, 'Shift+S', 'ทำให้ช่วงที่ติดจุดที่เลือกเป็นเส้นตรง'))
-        tb.addAction(self._act('กลับทิศ', self.reverse, 'Ctrl+R',
-                               'กลับทิศ contour ที่เลือก — contour ในที่วนทิศตรงข้ามกับตัวนอกจะเป็นรู'))
-        tb2.addAction(self._act('รวม', lambda: self.boolean('union'), 'Ctrl+U',
-                               'รวม contour ที่เลือกเป็นรูปเดียว (ไม่เลือก = ทั้งรูป: ลบเส้นที่ซ้อนกัน)'))
-        tb2.addAction(self._act('เจาะ', lambda: self.boolean('subtract'), 'Ctrl+J',
-                               'เอา contour ที่วาดทีหลังสุดในที่เลือก ลบออกจากที่เหลือ'))
-        tb2.addAction(self._act('ส่วนที่ซ้อน', lambda: self.boolean('intersect'), 'Ctrl+K',
-                               'เหลือเฉพาะส่วนที่ contour ที่วาดทีหลังสุดซ้อนกับที่เหลือ'))
-        tb2.addSeparator()
-        tb2.addAction(self._act('พลิก ↔', lambda: self.about('flip_h'), 'H', 'พลิกซ้าย-ขวา (ที่เลือก หรือทั้งรูป)'))
-        tb2.addAction(self._act('พลิก ↕', lambda: self.about('flip_v'), 'Shift+H', 'พลิกบน-ล่าง'))
-        tb2.addAction(self._act('หมุน ↻', lambda: self.about('rotate_cw'), ']', 'หมุนตามเข็ม 90°'))
-        tb2.addAction(self._act('หมุน ↺', lambda: self.about('rotate_ccw'), '[', 'หมุนทวนเข็ม 90°'))
-        tb2.addAction(self._act('จัดกลาง', self.center, 'C', 'ย้ายให้อยู่กลางกรอบไอคอน'))
-        tb2.addSeparator()
-        tb2.addAction(self._act('วาง SVG', self.paste_svg, QKeySequence.StandardKey.Paste,
-                               'วางรูปจาก SVG หรือ path data ในคลิปบอร์ด'))
-        tb2.addAction(self._act('เพิ่มจากไอคอน…', self.add_from_icon, 'Ctrl+Shift+A',
-                               'คัดลอกรูปจากไอคอนอื่นในชุดมาประกอบ'))
-        tb2.addSeparator()
-        tb2.addAction(self._act('พอดีจอ', self.canvas.fit, 'Ctrl+0'))
-        self._act('เลือกทุกจุด', self.select_all, QKeySequence.StandardKey.SelectAll)
-        box = QWidget()
-        rows = QVBoxLayout(box)
-        rows.setContentsMargins(0, 0, 0, 0)
-        rows.setSpacing(0)
-        rows.addWidget(tb)
-        rows.addWidget(tb2)
-        return box
+        bar.addSeparator()
+        bar.addAction(self._act('พอดีจอ', self.canvas.fit, 'Ctrl+0', icon='maximize'))
+        layout.addWidget(bar)
+        layout.addStretch()
+        return rail
 
     def _side_panel(self) -> QWidget:
-        panel = QWidget()
-        panel.setFixedWidth(250)
+        panel = styled(QFrame(), card=True)
+        panel.setFixedWidth(270)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(4, 0, 0, 0)
-        samples = QHBoxLayout()
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(8)
+        layout.addWidget(styled(QLabel('ขนาดจริง'), role='h3'))
+        well = styled(QFrame(), well=True)
+        samples = QHBoxLayout(well)
+        samples.setContentsMargins(10, 6, 10, 6)
         self.samples = []
         for size in SAMPLE_SIZES:
             label = QLabel()
             label.setFixedSize(size + 8, 56)
             label.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom)
+            label.setToolTip(f'{size}px')
             samples.addWidget(label)
             self.samples.append(label)
         samples.addStretch()
-        layout.addLayout(samples)
-        form = QFormLayout()
+        layout.addWidget(well)
+        layout.addSpacing(6)
+        layout.addWidget(styled(QLabel('ความกว้าง'), role='h3'))
         self.width_spin = QDoubleSpinBox()
         self.width_spin.setRange(1, 8192)
         self.width_spin.setDecimals(0)
         self.width_spin.setValue(self.canvas.glyph.width)
-        self.width_spin.setToolTip('ความกว้างของไอคอน (เส้นประสีฟ้า)')
+        self.width_spin.setToolTip('ความกว้างของไอคอน (เส้นประสีหลัก)')
         self.width_spin.editingFinished.connect(self._width_changed)
+        layout.addWidget(self.width_spin)
+        layout.addWidget(styled(QLabel('ตาราง'), role='h3'))
+        grid_row = QHBoxLayout()
         self.snap_check = QCheckBox('จับตาราง')
         self.snap_check.setChecked(True)
         self.snap_check.toggled.connect(self._snap_changed)
         self.step_spin = QSpinBox()
         self.step_spin.setRange(1, 256)
         self.step_spin.setValue(int(self.canvas.step))
+        self.step_spin.setSuffix(' หน่วย')
         self.step_spin.valueChanged.connect(self._snap_changed)
-        form.addRow('ความกว้าง', self.width_spin)
-        form.addRow(self.snap_check)
-        form.addRow('ระยะตาราง', self.step_spin)
-        layout.addLayout(form)
-        self.info = QLabel()
-        self.info.setWordWrap(True)
-        self.pos_label = QLabel()
-        layout.addWidget(self.info)
-        layout.addWidget(self.pos_label)
-        help_text = QLabel(
-            '<small><b>เมาส์</b><br>ลากจุด/handle = ย้าย · คลิกพื้นรูป = เลือก contour · ลากที่ว่าง = เลือกหลายจุด'
-            ' · Shift = เพิ่ม/ถอน · ดับเบิลคลิกจุด = โค้ง/มุม<br>'
-            '<b>ปากกา</b> คลิก = จุดมุม · คลิกลาก = จุดโค้ง · คลิกจุดแรก = ปิดเส้น · Esc/Enter = จบ<br>'
-            '<b>จอ</b> ล้อเมาส์ = ซูม · ปุ่มกลาง/Space+ลาก = เลื่อน · ลูกศร = ขยับ (Shift = ตามตาราง)<br>'
-            '<b>รู</b> contour ในต้องวนทิศตรงข้าม (กลับทิศ) หรือใช้ "เจาะ"</small>')
+        grid_row.addWidget(self.snap_check)
+        grid_row.addWidget(self.step_spin, 1)
+        layout.addLayout(grid_row)
+        layout.addSpacing(6)
+        self.info = styled(QLabel(), role='pill')
+        layout.addWidget(self.info, 0, Qt.AlignmentFlag.AlignLeft)
+        layout.addSpacing(10)
+        layout.addWidget(styled(QLabel('วิธีใช้'), role='h3'))
+        help_text = styled(QLabel(
+            'ลากจุด/handle เพื่อย้าย · คลิกพื้นรูปเลือกทั้งชิ้น · ลากที่ว่างเลือกหลายจุด · Shift เพิ่ม/ถอน'
+            ' · ดับเบิลคลิกจุดสลับโค้ง/มุม\n\n'
+            'ปากกา: คลิกเป็นจุดมุม คลิกลากเป็นจุดโค้ง คลิกจุดแรกปิดเส้น Esc/Enter จบ\n\n'
+            'ล้อเมาส์ซูม · ปุ่มกลางหรือ Space+ลากเลื่อนจอ · ลูกศรขยับ (Shift ตามตาราง)\n\n'
+            'รูต้องวนทิศตรงข้ามกับตัวนอก (กลับทิศ) หรือใช้ "เจาะ"'), role='caption')
         help_text.setWordWrap(True)
         layout.addWidget(help_text)
         layout.addStretch()
@@ -652,7 +712,7 @@ class GlyphEditor(QDialog):
             change()
         except ValueError as e:
             self.canvas.set_glyph(self.undo_stack.pop())
-            QMessageBox.information(self, 'ทำไม่ได้', str(e))
+            msg.info(self, 'ทำไม่ได้', str(e))
         self.canvas.update()
         self._refresh()
 
@@ -709,7 +769,7 @@ class GlyphEditor(QDialog):
     def _add_paths(self, paths: list[str]) -> None:
         contours = Glyph.from_paths(paths, self.canvas.glyph.width).contours
         if not contours:
-            QMessageBox.information(self, 'เพิ่มรูป', 'ไม่มีรูปที่ใช้ได้')
+            msg.info(self, 'เพิ่มรูป', 'ไม่มีรูปที่ใช้ได้')
             return
 
         def change():
@@ -724,13 +784,13 @@ class GlyphEditor(QDialog):
                 from .importer import svg_to_icon
                 icon = svg_to_icon(text, 'paste', self.project.height)
             except (ImportError, ValueError) as e:
-                QMessageBox.information(self, 'วาง SVG', f'ใช้ไม่ได้: {e}')
+                msg.info(self, 'วาง SVG', f'ใช้ไม่ได้: {e}')
                 return
             self._add_paths(icon.paths)
         elif text and PATH_DATA.match(text):
             self._add_paths([text])
         else:
-            QMessageBox.information(self, 'วาง SVG', 'คลิปบอร์ดไม่มี SVG หรือ path data')
+            msg.info(self, 'วาง SVG', 'คลิปบอร์ดไม่มี SVG หรือ path data')
 
     def add_from_icon(self) -> None:
         names = sorted(i.name for i in self.others)
@@ -784,13 +844,12 @@ class GlyphEditor(QDialog):
         g.close_all()
         paths = g.to_paths()
         if not paths:
-            QMessageBox.warning(self, 'ยังไม่มีรูป', 'วาดหรือวางรูปก่อน')
+            msg.warn(self, 'ยังไม่มีรูป', 'วาดหรือวางรูปก่อน')
             return
         self.result_paths, self.result_width = paths, g.width
         super().accept()
 
     def reject(self) -> None:
-        if self.dirty and QMessageBox.question(self, 'ทิ้งการแก้ไข', 'ปิดโดยไม่ใช้รูปที่แก้?') \
-                != QMessageBox.StandardButton.Yes:
+        if self.dirty and not msg.confirm(self, 'ทิ้งการแก้ไข', 'ปิดโดยไม่ใช้รูปที่แก้?', yes='ทิ้ง', danger=True):
             return
         super().reject()

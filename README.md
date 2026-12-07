@@ -31,6 +31,12 @@ system python3 (the `add` command and the UI need the venv). The menu entry live
 
 Open "Vector Font" from the menu, or run `bin/vector-font-gui [selection.json]`.
 
+- **Look**: light/dark theme following the system by default (switch under ⋯ → Theme; follows system changes live),
+  Sarabun + Kanit fonts as on the Now.js web apps, Lucide icons. A header bar with the main actions (Save, Build), an
+  AI menu and a ⋯ menu replaces the old menu bar (all shortcuts still work). Message boxes and buttons are in Thai;
+  destructive confirmations are red.
+- All colours, spacing and styles live in `vector_font/theme.py` (light/dark tokens and one stylesheet).
+
 - **Icon grid**: search by name, tag or codepoint (`e967`, `\e967`); multiple selection.
 - **Details panel**: large glyph with em box and baseline, 16/24/32/48px samples, editable class names (first =
   main name, the rest = aliases) and tags, copy class/codepoint. Codepoints cannot be edited.
@@ -137,6 +143,11 @@ and other CSS files that reference codepoints directly still resolve. Any error 
 The round-trip suites compare against the Now.js icomoon font (built from selection.json, and imported back from
 icomoon.ttf) and have Chrome load the WOFF2 (through the browser's OTS check). They are skipped when those files,
 Chrome or picosvg are missing.
+
+## Third-party assets
+
+- Sarabun and Kanit fonts — SIL Open Font License 1.1 (`assets/fonts/OFL-*.txt`), from google/fonts
+- Lucide icons (lucide-static 1.88.0) — ISC (`assets/icons/LICENSE`)
 
 ## Roadmap
 

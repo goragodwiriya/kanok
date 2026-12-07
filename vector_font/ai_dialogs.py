@@ -6,14 +6,17 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QBuffer, QIODevice, QSize, Qt, QThread, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPalette, QPixmap
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QPlainTextEdit, QProgressBar, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem,
                                QVBoxLayout)
 
 from . import ai
+from . import theme
+from .dialogs import action_buttons
 from .project import CLASS_NAME, Icon, Project
+from .theme import styled
 from .widgets import render
 
 
@@ -92,12 +95,7 @@ class AiSettingsDialog(QDialog):
         form.addRow('โมเดล', model_row)
         form.addRow(self.status)
         form.addRow(note)
-        buttons = QDialogButtonBox()
-        buttons.addButton('บันทึก', QDialogButtonBox.ButtonRole.AcceptRole)
-        buttons.addButton('ยกเลิก', QDialogButtonBox.ButtonRole.RejectRole)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        form.addRow(buttons)
+        form.addRow(action_buttons(self, 'บันทึก'))
 
     def _load_models(self):
         self.status.setText('กำลังโหลดรายชื่อโมเดล…')
@@ -168,10 +166,6 @@ class SuggestDialog(QDialog):
             use_tags, tags, use_name = QCheckBox(), QLineEdit(), QCheckBox()
             use_tags.setChecked(True)
             use_name.setToolTip('ติ๊กเพื่อเพิ่มเป็นชื่อเรียกแทน — ชื่อเดิมยังอยู่ หน้าเว็บที่ใช้ชื่อเดิมไม่กระทบ')
-            for box in (use_tags, use_name):     # กรอบช่องติ๊กให้เห็นบนพื้นตารางของธีมมืด
-                pal = box.palette()
-                pal.setColor(QPalette.ColorRole.Base, QColor('#3a3e46'))
-                box.setPalette(pal)
             tags.setPlaceholderText('รอผล…')
             for w in (use_tags, tags, use_name):
                 w.setEnabled(False)
@@ -192,8 +186,9 @@ class SuggestDialog(QDialog):
         row.addWidget(self.progress)
         layout.addLayout(row)
         self.buttons = QDialogButtonBox()
-        self.apply_btn = self.buttons.addButton('ใช้ที่ติ๊กไว้', QDialogButtonBox.ButtonRole.AcceptRole)
-        self.buttons.addButton('ปิด', QDialogButtonBox.ButtonRole.RejectRole)
+        self.apply_btn = styled(self.buttons.addButton('ใช้ที่ติ๊กไว้', QDialogButtonBox.ButtonRole.AcceptRole),
+                                primary=True)
+        styled(self.buttons.addButton('ปิด', QDialogButtonBox.ButtonRole.RejectRole), quiet=True)
         self.apply_btn.setEnabled(False)
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
@@ -253,7 +248,8 @@ class GenerateDialog(QDialog):
         self.count = QSpinBox()
         self.count.setRange(1, 6)
         self.count.setValue(4)
-        self.generate_btn = QPushButton('สร้าง')
+        self.generate_btn = styled(QPushButton('สร้าง'), primary=True)
+        theme.bind(self.generate_btn, 'wand-sparkles', 'on_accent')
         self.generate_btn.setDefault(True)
         self.generate_btn.clicked.connect(self.start)
         top = QHBoxLayout()
@@ -277,10 +273,11 @@ class GenerateDialog(QDialog):
         self.name = QLineEdit()
         self.name.setPlaceholderText('ชื่อคลาสของไอคอนใหม่')
         self.add_btn = QPushButton('เพิ่มเป็นไอคอนใหม่')
-        self.edit_btn = QPushButton('เพิ่มแล้วแก้รูป')
+        self.edit_btn = styled(QPushButton('เพิ่มแล้วแก้รูป'), primary=True)
+        theme.bind(self.edit_btn, 'pen-tool', 'on_accent')
         self.add_btn.clicked.connect(lambda: self._finish(edit=False))
         self.edit_btn.clicked.connect(lambda: self._finish(edit=True))
-        close = QPushButton('ปิด')
+        close = styled(QPushButton('ปิด'), quiet=True)
         close.clicked.connect(self.reject)
         bottom = QHBoxLayout()
         bottom.addWidget(QLabel('ชื่อ'))

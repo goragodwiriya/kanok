@@ -28,7 +28,7 @@ from fontTools.ttLib import TTFont
 from picosvg.svg import SVG
 
 from . import css
-from .project import PATH_DATA, IconData, Project, fmt
+from .project import PATH_DATA, IconData, Project, fmt, slug
 
 MAX_SVG_BYTES = 5 * 1024 * 1024
 MAX_ZIP_MEMBERS = 5000
@@ -49,12 +49,6 @@ class ImportResult:
 
 def is_control(code: int) -> bool:
     return code < 0x20 or 0x7F <= code <= 0x9F
-
-
-def slug(text: str) -> str:
-    """ทำเป็นชื่อคลาสที่ใช้ได้ (a-z 0-9 _ -)"""
-    s = re.sub(r'[^a-z0-9_-]+', '-', text.strip().lower()).strip('-')
-    return re.sub(r'-{2,}', '-', s)
 
 
 def _svg_d(draw) -> str:

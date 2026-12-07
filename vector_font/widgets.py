@@ -9,19 +9,18 @@ from fontTools.svgLib.path import parse_path
 from PySide6.QtCore import (QAbstractListModel, QModelIndex, QPointF, QRectF, QSize, QSortFilterProxyModel, Qt,
                             Signal)
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPainterPath, QPalette, QPen, QPixmap
-from PySide6.QtWidgets import (QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QPushButton, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
+                               QStyle, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
 
+from . import theme
 from .project import Icon, Project
 from .scanner import Usage
+from .theme import styled
 
 CODE_ROLE = Qt.ItemDataRole.UserRole + 1
 SEARCH_ROLE = Qt.ItemDataRole.UserRole + 2
 USAGE_ROLE = Qt.ItemDataRole.UserRole + 3
 
-UNUSED = QColor('#e6b84d')
-USED = QColor('#7fd38a')
-GUIDE = QColor('#e8710a')
 SAMPLE_SIZES = (16, 24, 32, 48)
 
 
@@ -93,6 +92,12 @@ class IconModel(QAbstractListModel):
 
     def set_usage(self, usage: Usage | None) -> None:
         self.usage = usage
+        if self.icons:
+            self.dataChanged.emit(self.index(0), self.index(len(self.icons) - 1))
+
+    def reload_pixmaps(self) -> None:
+        """วาดภาพไอคอนใหม่ (เปลี่ยนขนาดในตาราง หรือเปลี่ยนธีม)"""
+        self._cache.clear()
         if self.icons:
             self.dataChanged.emit(self.index(0), self.index(len(self.icons) - 1))
 
@@ -178,29 +183,67 @@ class IconFilter(QSortFilterProxyModel):
 
 
 class IconDelegate(QStyledItemDelegate):
-    """ช่องไอคอน + จำนวนที่ใช้มุมขวาบน (หลังสแกน): เหลือง = ไม่พบที่ใช้"""
+    """การ์ดไอคอน: พื้นโค้ง (ชี้ = เทา, เลือก = สีหลักอ่อน + ขอบ) ไอคอนกลาง ชื่อใต้ และจำนวนที่ใช้มุมขวาบน"""
 
     def paint(self, painter, option, index):
-        super().paint(painter, option, index)
-        used = index.data(USAGE_ROLE)
-        if used is None:
-            return
+        t = theme.tokens()
+        state = option.state
+        selected = bool(state & QStyle.StateFlag.State_Selected)
+        hover = bool(state & QStyle.StateFlag.State_MouseOver)
+        rect = QRectF(option.rect).adjusted(4, 4, -4, -4)
         painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if selected or hover:
+            path = QPainterPath()
+            path.addRoundedRect(rect, 12, 12)
+            painter.fillPath(path, QColor(t.accent_soft if selected else t.sunken))
+            if selected:
+                painter.setPen(QPen(QColor(t.accent), 1.5))
+                painter.drawPath(path)
+        pm = index.data(Qt.ItemDataRole.DecorationRole)
+        if pm is not None:
+            size = pm.deviceIndependentSize()
+            x = rect.center().x() - size.width() / 2
+            y = rect.top() + max(10.0, (rect.height() - 28 - size.height()) / 2)
+            painter.drawPixmap(QPointF(x, y), pm)
         font = QFont(option.font)
-        font.setPointSizeF(max(6.0, font.pointSizeF() * 0.8))
+        font.setPointSizeF(font.pointSizeF() * 0.9)
         painter.setFont(font)
-        painter.setPen(UNUSED if used == 0 else USED)
-        painter.drawText(option.rect.adjusted(4, 2, -5, -2), Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight,
-                         str(used) if used < 1000 else '999+')
+        painter.setPen(QColor(t.accent if selected else t.muted))
+        text_rect = QRectF(rect.left() + 6, rect.bottom() - 24, rect.width() - 12, 20)
+        name = painter.fontMetrics().elidedText(index.data(Qt.ItemDataRole.DisplayRole) or '',
+                                                Qt.TextElideMode.ElideMiddle, int(text_rect.width()))
+        painter.drawText(text_rect, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter, name)
+        used = index.data(USAGE_ROLE)
+        if used is not None:
+            label = str(used) if used < 1000 else '999+'
+            small = QFont(option.font)
+            small.setPointSizeF(font.pointSizeF() * 0.85)
+            small.setWeight(QFont.Weight.DemiBold)
+            painter.setFont(small)
+            w = painter.fontMetrics().horizontalAdvance(label) + 12
+            pill = QRectF(rect.right() - w - 6, rect.top() + 6, w, 16)
+            back = QPainterPath()
+            back.addRoundedRect(pill, 8, 8)
+            color = QColor(t.warning if used == 0 else t.success)
+            soft = QColor(color)
+            soft.setAlpha(36)
+            painter.fillPath(back, soft)
+            painter.setPen(color)
+            painter.drawText(pill, Qt.AlignmentFlag.AlignCenter, label)
         painter.restore()
+
+    def sizeHint(self, option, index):
+        view = self.parent()
+        return view.gridSize() if hasattr(view, 'gridSize') else QSize(104, 96)
 
 
 class GlyphPreview(QWidget):
-    """ไอคอนขนาดใหญ่ พร้อมกรอบ em (เส้นเทา) เส้นฐาน (เส้นประส้ม) — ดูว่าวางระดับเดียวกับตัวอักษรหรือไม่"""
+    """ไอคอนขนาดใหญ่ พร้อมกรอบ em (เส้นจาง) และเส้นฐาน (เส้นประ) — ดูว่าวางระดับเดียวกับตัวอักษรหรือไม่"""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumSize(200, 200)
+        self.setMinimumSize(220, 220)
         self.project: Project | None = None
         self.icon: Icon | None = None
         self.message = 'เลือกไอคอน'
@@ -210,27 +253,31 @@ class GlyphPreview(QWidget):
         self.update()
 
     def paintEvent(self, event):
+        t = theme.tokens()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        pal = self.palette()
-        p.fillRect(self.rect(), pal.color(QPalette.ColorRole.Base))
+        back = QPainterPath()
+        back.addRoundedRect(QRectF(self.rect()), 14, 14)
+        p.fillPath(back, QColor(t.sunken))
         if self.icon is None or self.project is None:
-            p.setPen(pal.color(QPalette.ColorRole.PlaceholderText))
+            p.setPen(QColor(t.faint))
             p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.message)
             return
         box = em_box(self.project, self.icon)
-        area = QRectF(self.rect()).adjusted(18, 18, -18, -18)
+        area = QRectF(self.rect()).adjusted(28, 28, -28, -28)
         s = min(area.width() / box.width(), area.height() / box.height())
         p.translate(area.center().x() - box.center().x() * s, area.center().y() - box.center().y() * s)
         p.scale(s, s)
-        frame = QPen(pal.color(QPalette.ColorRole.Mid), 0)
-        p.setPen(frame)
+        p.setPen(QPen(QColor(t.strong), 0))
         p.drawRect(box)
-        guide = QPen(GUIDE, 0, Qt.PenStyle.DashLine)
-        p.setPen(guide)
+        p.setPen(QPen(QColor(t.warning), 0, Qt.PenStyle.DashLine))
         y = baseline_y(self.project, self.icon)
         p.drawLine(QPointF(box.left(), y), QPointF(box.right(), y))
-        p.fillPath(icon_path(self.icon), pal.color(QPalette.ColorRole.Text))
+        p.fillPath(icon_path(self.icon), QColor(t.text))
+
+
+def _heading(text: str) -> QLabel:
+    return styled(QLabel(text), role='h3')
 
 
 class DetailsPanel(QWidget):
@@ -245,68 +292,96 @@ class DetailsPanel(QWidget):
         self.project: Project | None = None
         self.icon: Icon | None = None
 
+        card = styled(QFrame(), card=True)
+        body = QVBoxLayout(card)
+        body.setContentsMargins(16, 16, 16, 16)
+        body.setSpacing(10)
+
         self.preview = GlyphPreview()
-        self.samples = QHBoxLayout()
+        body.addWidget(self.preview)
+
+        samples = QHBoxLayout()
+        samples.setSpacing(6)
         self.sample_labels = []
         for size in SAMPLE_SIZES:
             label = QLabel()
-            label.setFixedSize(size + 8, 56)
+            label.setFixedSize(size + 10, 54)
             label.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom)
             label.setToolTip(f'{size}px')
-            self.samples.addWidget(label)
+            samples.addWidget(label)
             self.sample_labels.append(label)
-        self.samples.addStretch()
-        self.edit_button = QPushButton('แก้รูป…')
+        samples.addStretch()
+        self.edit_button = styled(QPushButton('แก้รูป'), primary=True)
+        theme.bind(self.edit_button, 'pen-tool', 'on_accent')
         self.edit_button.setToolTip('เปิดตัวแก้รูป (Ctrl+E หรือดับเบิลคลิกไอคอน)')
         self.edit_button.clicked.connect(lambda: self.icon and self.edit_requested.emit(self.icon.code))
-        self.samples.addWidget(self.edit_button)
+        samples.addWidget(self.edit_button, 0, Qt.AlignmentFlag.AlignBottom)
+        body.addLayout(samples)
+
+        title_row = QHBoxLayout()
+        title_row.setSpacing(6)
+        self.title = styled(QLabel(), role='h2')
+        self.title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.code = styled(QLabel(), role='code')
+        self.code.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.code.setToolTip('codepoint ของไอคอนเดิมแก้ไม่ได้ — หน้าเว็บและ CSS ที่อ้างค่านี้จะพัง')
+        copy_class = QToolButton()
+        theme.bind(copy_class, 'clipboard-copy', 'muted')
+        copy_class.setToolTip('คัดลอกคลาส CSS')
+        copy_class.clicked.connect(lambda: self._copy(f'{self.project.prefix}{self.icon.name}'))
+        copy_code = QToolButton()
+        theme.bind(copy_code, 'hash', 'muted')
+        copy_code.setToolTip('คัดลอก codepoint')
+        copy_code.clicked.connect(lambda: self._copy(f'\\{self.icon.code:x}'))
+        title_row.addWidget(self.title, 1)
+        title_row.addWidget(self.code)
+        title_row.addWidget(copy_class)
+        title_row.addWidget(copy_code)
+        body.addLayout(title_row)
+        self.size_info = styled(QLabel(), role='caption')
+        body.addWidget(self.size_info)
 
         self.names = QLineEdit()
         self.names.setPlaceholderText('ชื่อหลัก, ชื่อเรียกแทน')
         self.names.setToolTip('ชื่อแรกเป็นชื่อหลัก ชื่อถัดไปเป็นชื่อเรียกแทน (คั่นด้วย ,)\n'
-                              'ทุกชื่อเป็นคลาส CSS ที่ใช้แสดงรูปเดียวกัน')
+                              'ทุกชื่อเป็นคลาส CSS ที่แสดงรูปเดียวกัน')
         self.names.editingFinished.connect(self._names_done)
         self.tags = QLineEdit()
         self.tags.setPlaceholderText('คำค้น คั่นด้วย ,')
         self.tags.editingFinished.connect(self._tags_done)
-        self.code = QLabel()
-        self.code.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.code.setToolTip('codepoint ของไอคอนเดิมแก้ไม่ได้ — หน้าเว็บและ CSS ที่อ้างค่านี้จะพัง')
-        copy_class = QToolButton(text='คัดลอกคลาส')
-        copy_class.clicked.connect(lambda: self._copy(f'{self.project.prefix}{self.icon.name}'))
-        copy_code = QToolButton(text='คัดลอก codepoint')
-        copy_code.clicked.connect(lambda: self._copy(f'\\{self.icon.code:x}'))
-        code_row = QHBoxLayout()
-        code_row.addWidget(self.code)
-        code_row.addStretch()
-        code_row.addWidget(copy_class)
-        code_row.addWidget(copy_code)
-        self.size_info = QLabel()
-        self.source = QLabel()
+        body.addSpacing(4)
+        body.addWidget(_heading('ชื่อคลาส'))
+        body.addWidget(self.names)
+        body.addWidget(_heading('แท็ก'))
+        body.addWidget(self.tags)
+        self.source_title = _heading('ที่มา')
+        self.source = styled(QLabel(), role='muted')
         self.source.setWordWrap(True)
         self.source.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        body.addWidget(self.source_title)
+        body.addWidget(self.source)
 
-        form = QFormLayout()
-        form.addRow('ชื่อคลาส', self.names)
-        form.addRow('แท็ก', self.tags)
-        form.addRow('codepoint', code_row)
-        form.addRow('ขนาด', self.size_info)
-        form.addRow('ที่มา', self.source)
-
-        self.usage_title = QLabel()
+        usage_row = QHBoxLayout()
+        usage_row.addWidget(_heading('การใช้งาน'))
+        usage_row.addStretch()
+        self.usage_pill = styled(QLabel(), role='pill')
+        usage_row.addWidget(self.usage_pill)
+        body.addSpacing(4)
+        body.addLayout(usage_row)
+        self.usage_title = styled(QLabel(), role='muted')
         self.usage_title.setWordWrap(True)
-        self.hits = QListWidget()
+        body.addWidget(self.usage_title)
+        self.hits = styled(QListWidget(), panel=True)
+        self.hits.setMinimumHeight(140)
         self.hits.setToolTip('ดับเบิลคลิกเพื่อเปิดไฟล์')
         self.hits.itemActivated.connect(lambda item: self.hit_activated.emit(item.data(Qt.ItemDataRole.UserRole)))
+        body.addWidget(self.hits, 10)
+        body.addStretch(1)
 
         self.fields = [self.names, self.tags, copy_class, copy_code, self.edit_button]
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.addWidget(self.preview, 3)
-        layout.addLayout(self.samples)
-        layout.addLayout(form)
-        layout.addWidget(self.usage_title)
-        layout.addWidget(self.hits, 2)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(card)
 
     def _copy(self, text: str) -> None:
         if self.icon is not None:
@@ -328,49 +403,66 @@ class DetailsPanel(QWidget):
         for w in self.fields:
             w.setEnabled(self.icon is not None)
         self.hits.clear()
+        self.hits.hide()
         if self.icon is None:
-            message = f'เลือก {len(icons)} ไอคอน' if icons else 'เลือกไอคอน'
+            message = f'เลือก {len(icons)} ไอคอน' if icons else 'เลือกไอคอนเพื่อดูรายละเอียด'
             self.preview.show_icon(None, None, message)
             for label in self.sample_labels:
                 label.clear()
             for w in (self.names, self.tags):
                 w.clear()
-            for w in (self.code, self.size_info, self.source, self.usage_title):
+            for w in (self.title, self.code, self.size_info, self.source, self.usage_title, self.usage_pill):
                 w.clear()
+            self.usage_pill.hide()
+            self.source_title.hide()
+            self.source.hide()
             return
         icon = self.icon
         self.preview.show_icon(project, icon)
         dpr = self.devicePixelRatioF()
         for size, label in zip(SAMPLE_SIZES, self.sample_labels):
             label.setPixmap(render(project, icon, size, dpr=dpr))
+        self.title.setText(f'{project.prefix}{icon.name}')
+        self.code.setText(f'\\{icon.code:x}')
+        self.size_info.setText(f'U+{icon.code:04X}  ·  กว้าง {icon.width:g}  ·  grid {icon.grid or "-"}'
+                               + ('  ·  แก้รูปแล้ว' if icon.edited else ''))
         self.names.setText(', '.join(icon.names))
         self.names.setModified(False)
         self.tags.setText(', '.join(icon.tags))
         self.tags.setModified(False)
-        self.code.setText(f'<code>\\{icon.code:x}</code> (U+{icon.code:04X})')
-        self.size_info.setText(f'กว้าง {icon.width:g} · grid {icon.grid or "-"}')
-        self.source.setText(icon.raw.get('vectorFont', {}).get('source', '') or '-')
+        source = icon.raw.get('vectorFont', {}).get('source', '')
+        self.source.setText(source)
+        self.source_title.setVisible(bool(source))
+        self.source.setVisible(bool(source))
         self._show_usage(icon, usage)
 
     def _show_usage(self, icon: Icon, usage: Usage | None) -> None:
+        t = theme.tokens()
         if usage is None:
-            self.usage_title.setText('การใช้งาน: ยังไม่ได้สแกน (F5)')
+            self.usage_pill.hide()
+            self.usage_title.setText('ยังไม่ได้สแกน — กด F5 เพื่อหาว่าไอคอนนี้ถูกใช้ที่ไหน')
             return
         count = usage.count(icon.names, icon.code)
-        text = f'การใช้งาน: {count} ที่' if count else '<b style="color:#e6b84d">ไม่พบที่ใช้</b>'
+        self.usage_pill.setText(f'{count} ที่')
+        self.usage_pill.show()
+        if count:
+            text = ''
+        else:
+            text = (f'<span style="color:{t.warning}">ไม่พบที่ใช้</span> — ชื่อที่ประกอบในโค้ด '
+                    'และชื่อที่เก็บในฐานข้อมูล สแกนไม่เจอ')
         dynamic = usage.maybe_dynamic(icon.names)
         if dynamic:
-            text += ('<br><span style="color:#e6b84d">อาจถูกใช้แบบประกอบชื่อในโค้ด: '
-                     + ', '.join(f'{usage.prefix}{d}…' for d in dynamic) + '</span>')
-        if not count:
-            text += '<br><small>ชื่อที่ประกอบในโค้ด และชื่อที่เก็บในฐานข้อมูล สแกนไม่เจอ</small>'
+            text += ('<br>' if text else '') + (f'<span style="color:{t.warning}">อาจถูกใช้แบบประกอบชื่อในโค้ด: '
+                                                + ', '.join(f'{usage.prefix}{d}…' for d in dynamic) + '</span>')
         self.usage_title.setText(text)
+        self.usage_title.setVisible(bool(text))
         for hit in usage.hits_for(icon.names, icon.code):
             item = QListWidgetItem(f'{usage.relative(hit.path)}:{hit.line}')
             item.setData(Qt.ItemDataRole.UserRole, hit)
             self.hits.addItem(item)
         if count > self.hits.count():
             self.hits.addItem(f'… และอีก {count - self.hits.count()} ที่')
+        self.hits.setVisible(self.hits.count() > 0)
 
 
 def split_list(text: str) -> list[str]:
@@ -378,4 +470,4 @@ def split_list(text: str) -> list[str]:
 
 
 def thumb_grid(thumb: int) -> QSize:
-    return QSize(thumb + 64, thumb + 52)
+    return QSize(thumb + 60, thumb + 58)

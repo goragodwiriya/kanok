@@ -16,7 +16,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 try:
     from PySide6.QtCore import QSettings
-    from PySide6.QtWidgets import QApplication, QMessageBox
+    from PySide6.QtWidgets import QApplication
 
     from vector_font import gui
 except ImportError:
@@ -41,9 +41,8 @@ class MainWindowTest(unittest.TestCase):
         shutil.copyfile(NOWJS_CSS / 'selection.json', self.path)
         self.win = gui.MainWindow()
         self.assertTrue(self.win.open_file(self.path))
-        self.answers = mock.patch.multiple(
-            gui.QMessageBox, question=mock.Mock(return_value=QMessageBox.StandardButton.Yes),
-            warning=mock.Mock(), information=mock.Mock(), critical=mock.Mock())
+        self.answers = mock.patch.multiple(gui.msg, confirm=mock.Mock(return_value=True), warn=mock.Mock(),
+                                           info=mock.Mock(), error=mock.Mock(), ask_save=mock.Mock(return_value='discard'))
         self.answers.start()
         self.reports = []
         self.report = mock.patch.object(gui, 'ReportDialog', side_effect=self._report)
@@ -77,7 +76,7 @@ class MainWindowTest(unittest.TestCase):
 
     def test_rename_rejected(self):
         self.win.edit_names(0xE967, ['taxi'])           # มีไอคอนอื่นใช้แล้ว
-        gui.QMessageBox.warning.assert_called_once()
+        gui.msg.warn.assert_called_once()
         self.assertEqual(self.win.project.find(0xE967).names, ['motorcycle'])
         self.assertFalse(self.win.undo_stack)
 
@@ -106,9 +105,9 @@ class MainWindowTest(unittest.TestCase):
         self.win.scan_thread.wait()
         self.app.processEvents()
         self.assertIsNotNone(self.win.model.usage)
-        self.win.filter_mode.setCurrentIndex(2)          # มีที่ใช้
+        self.win.set_filter('used')
         self.assertEqual(self.win.proxy.rowCount(), 1)
-        self.win.filter_mode.setCurrentIndex(1)          # ไม่พบที่ใช้
+        self.win.set_filter('unused')
         self.assertEqual(self.win.proxy.rowCount(), 295)
 
     def test_build_and_verify(self):
