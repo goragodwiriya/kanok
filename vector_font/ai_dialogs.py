@@ -81,10 +81,17 @@ class AiSettingsDialog(QDialog):
         self.vision_only.toggled.connect(self._fill_models)
         load = QPushButton('โหลดรายชื่อ')
         load.clicked.connect(self._load_models)
+        self.test_btn = QPushButton('ทดสอบ')
+        self.test_btn.setToolTip('ส่งคำขอสั้น ๆ ไปที่โมเดลนี้ เพื่อดูว่าใช้ได้จริง (ค่าใช้จ่ายแทบเป็นศูนย์)')
+        self.test_btn.clicked.connect(self._test)
         model_row = QHBoxLayout()
         model_row.addWidget(self.model, 1)
         model_row.addWidget(self.vision_only)
         model_row.addWidget(load)
+        model_row.addWidget(self.test_btn)
+        self.model_note = styled(QLabel(), role='caption')
+        self.model_note.setWordWrap(True)
+        self.model.currentTextChanged.connect(self._show_note)
         self.status = QLabel(f'key เก็บที่ {ai.CONFIG_FILE} (อ่านได้เฉพาะผู้ใช้นี้) — ไม่ได้ใช้ key ของเว็บ')
         self.status.setWordWrap(True)
         note = QLabel('<small>แนะนำคำค้นต้องใช้โมเดลที่ดูภาพได้ · สร้างไอคอนใช้โมเดลใดก็ได้ที่เขียน SVG ได้ดี '
@@ -93,6 +100,7 @@ class AiSettingsDialog(QDialog):
         form = QFormLayout(self)
         form.addRow('API key', key_row)
         form.addRow('โมเดล', model_row)
+        form.addRow('', self.model_note)
         form.addRow(self.status)
         form.addRow(note)
         form.addRow(action_buttons(self, 'บันทึก'))
@@ -123,6 +131,34 @@ class AiSettingsDialog(QDialog):
         if index >= 0:
             self.model.setCurrentIndex(index)
         self.model.setEditText(current)
+        self._show_note()
+
+    def _info(self) -> ai.ModelInfo | None:
+        model = self.model_id()
+        return next((m for m in self.models if m.id == model), None)
+
+    def _show_note(self, *_):
+        info = self._info()
+        self.model_note.setText(info.note() if info else ('กด "โหลดรายชื่อ" เพื่อดูคุณสมบัติและราคาของโมเดล'
+                                                          if self.model_id() else ''))
+
+    def _test(self):
+        cfg = self.values()
+        if not cfg.ready:
+            self.status.setText('ใส่ API key และเลือกโมเดลก่อน')
+            return
+        self.test_btn.setEnabled(False)
+        self.status.setText(f'กำลังทดสอบ {cfg.model}…')
+        import time
+        started = time.monotonic()
+
+        def run(_p):
+            return ai.OpenRouter(cfg.api_key, cfg.model, timeout=120, effort=cfg.effort).ping(), time.monotonic() - started
+        job = Job(run, self.parent() or self)
+        job.done.connect(lambda r: (self.test_btn.setEnabled(True), self.status.setText(
+            f'ใช้ได้ — ตอบใน {r[1]:.1f} วินาที ค่าใช้จ่าย ${r[0].cost:.5f}')))
+        job.failed.connect(lambda msg_: (self.test_btn.setEnabled(True), self.status.setText(f'ใช้ไม่ได้: {msg_}')))
+        job.start()
 
     def model_id(self) -> str:
         index = self.model.findText(self.model.currentText())
@@ -131,9 +167,13 @@ class AiSettingsDialog(QDialog):
 
     def values(self) -> ai.AiConfig:
         model = self.model_id()
-        info = next((m for m in self.models if m.id == model), None)
-        vision = info.vision if info else (model == self.cfg.model and self.cfg.vision)
-        return ai.AiConfig(api_key=self.key.text().strip(), model=model, vision=vision)
+        info = self._info()
+        if info is not None:
+            return ai.AiConfig(api_key=self.key.text().strip(), model=model, vision=info.vision,
+                               effort=info.quick_effort, checked=model)
+        same = model == self.cfg.model
+        return ai.AiConfig(api_key=self.key.text().strip(), model=model, vision=same and self.cfg.vision,
+                           effort=self.cfg.effort if same else '', checked=self.cfg.checked if same else '')
 
 
 class SuggestDialog(QDialog):
@@ -153,6 +193,7 @@ class SuggestDialog(QDialog):
         self.table.setHorizontalHeaderLabels(['', 'ชื่อปัจจุบัน', 'ใช้คำค้น', 'คำค้นที่แนะนำ (แก้ได้)',
                                               'เพิ่มชื่อเรียกแทน'])
         self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(46)   # ช่องกรอกในตารางมี padding ตามธีม
         self.table.setIconSize(QSize(32, 32))
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         header = self.table.horizontalHeader()

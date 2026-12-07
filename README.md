@@ -96,6 +96,13 @@ tokens and image-capable models are shown). Everything else works without it.
 - The **key** is stored in `~/.config/vector-font/ai.json` with mode 600 (folder 700), outside htdocs and the repo,
   separate from the web apps' `Gcms\Ai` key. Only icon pictures/paths and your description are sent; the
   attribution header carries only the program name.
+- **Choosing a model** (tested for real on 2026-12-07 with "shopping cart" and "ถังขยะมีฝา"): `anthropic/claude-sonnet-5.5`
+  draws best (~$0.006–0.011 per draft); `claude-haiku-5.5` and `deepseek-v4.1-flash` are cheapest (<$0.001) with lower
+  quality. `:batch` variants cannot be used (the in-app list leaves them out). "ทดสอบ" (test) in the settings sends a tiny
+  request to check the model works.
+- **Reasoning models**: thinking tokens count toward max_tokens; if a model spends them all, the reply is empty but
+  still billed. The app sets `reasoning.effort` from the model's metadata (off when allowed, otherwise the lowest
+  supported level). Older settings or hand-typed model ids are checked against the model list before first use.
 - Not done yet: generating from images (image model, then tracing to outlines).
 
 ## Commands

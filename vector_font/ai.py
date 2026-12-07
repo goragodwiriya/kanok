@@ -20,7 +20,7 @@ import re
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Callable
 
@@ -36,6 +36,7 @@ ERRORS = {
     401: 'API key ไม่ถูกต้องหรือถูกปิด',
     402: 'เครดิตไม่พอ — เติมเครดิตที่ openrouter.ai',
     403: 'ถูกปฏิเสธ (สิทธิ์ หรือถูกกรองเนื้อหา)',
+    404: 'ใช้โมเดลนี้ไม่ได้ (ไม่พบ หรือเป็นรุ่นที่ใช้กับการสนทนาไม่ได้ เช่น :batch) — เลือกโมเดลใหม่ในตั้งค่า AI',
     408: 'หมดเวลารอ',
     413: 'คำขอใหญ่เกิน',
     429: 'ส่งถี่เกิน — รอสักครู่แล้วลองใหม่',
@@ -55,6 +56,8 @@ class AiConfig:
     api_key: str = ''
     model: str = ''
     vision: bool = False        # โมเดลที่เลือกรับภาพได้ (จากรายชื่อโมเดล)
+    effort: str = ''            # ระดับการคิดที่ส่งไป (reasoning.effort) — ว่าง = ไม่ส่ง ใช้ค่าของโมเดล
+    checked: str = ''           # รหัสโมเดลที่ vision/effort มาจากรายชื่อจริงแล้ว (ต่างจาก model = ต้องตรวจใหม่)
 
     @property
     def ready(self) -> bool:
@@ -95,6 +98,21 @@ class ModelInfo:
     input_modalities: list[str] = field(default_factory=list)
     prompt_price: float = 0.0           # USD ต่อ token (-1 = ราคาแปรผัน เช่น openrouter/auto)
     completion_price: float = 0.0
+    reasoning: dict | None = None       # {"supported_efforts", "default_effort", "mandatory"} — None = ไม่คิดก่อนตอบ
+
+    @property
+    def quick_effort(self) -> str:
+        """ระดับการคิดที่ใช้กับงานของโปรแกรมนี้: ปิดถ้าปิดได้ ไม่อย่างนั้นต่ำสุดที่รองรับ
+
+        token ที่ใช้คิดนับรวมใน max_tokens — คิดเยอะจนหมดจะได้คำตอบว่างแต่ยังเสียเงิน
+        (ทดสอบจริง 2026-12-07: deepseek-v4.1-flash ค่าเริ่มต้น/ระดับ low คิดจนหมด 6000 token, ปิดแล้วตอบใน 3 วินาที)
+        """
+        if not self.reasoning:
+            return ''
+        efforts = self.reasoning.get('supported_efforts') or ['max', 'xhigh', 'high', 'medium', 'low', 'minimal', 'none']
+        if 'none' in efforts and not self.reasoning.get('mandatory'):
+            return 'none'
+        return next((e for e in ('minimal', 'low', 'medium') if e in efforts), '')
 
     @property
     def vision(self) -> bool:
@@ -110,6 +128,13 @@ class ModelInfo:
     def label(self) -> str:
         return f'{self.name}  —  {self.price_text()}' + ('  · ดูภาพได้' if self.vision else '')
 
+    def note(self) -> str:
+        parts = ['ดูภาพได้' if self.vision else 'ดูภาพไม่ได้ (ใช้แนะนำคำค้นไม่ได้)', self.price_text()]
+        if self.reasoning:
+            effort = self.quick_effort
+            parts.append('ปิดการคิดก่อนตอบ' if effort == 'none' else f'คิดก่อนตอบระดับ {effort or "ค่าเริ่มต้น"}')
+        return ' · '.join(parts)
+
 
 def _price(value) -> float:
     try:
@@ -118,17 +143,24 @@ def _price(value) -> float:
         return 0.0
 
 
+CHAT_ENDPOINT = '/api/v1/chat/completions'
+
+
 def parse_models(data: dict) -> list[ModelInfo]:
+    """เฉพาะโมเดลที่ใช้กับ chat completions ได้ — รุ่น :batch ใช้ไม่ได้ (ตอบ 404)"""
     models = []
     for m in data.get('data', []):
         if not isinstance(m, dict) or not m.get('id'):
+            continue
+        if isinstance(m.get('endpoints'), list) and CHAT_ENDPOINT not in m['endpoints']:
             continue
         arch, pricing = m.get('architecture') or {}, m.get('pricing') or {}
         models.append(ModelInfo(id=str(m['id']), name=str(m.get('name') or m['id']), created=int(m.get('created') or 0),
                                 context_length=int(m.get('context_length') or 0),
                                 input_modalities=list(arch.get('input_modalities') or []),
                                 prompt_price=_price(pricing.get('prompt')),
-                                completion_price=_price(pricing.get('completion'))))
+                                completion_price=_price(pricing.get('completion')),
+                                reasoning=m.get('reasoning') if isinstance(m.get('reasoning'), dict) else None))
     return sorted(models, key=lambda x: x.name.lower())
 
 
@@ -146,6 +178,16 @@ def pick_default(models: list[ModelInfo]) -> ModelInfo | None:
         if group:
             return max(group, key=lambda m: m.created)
     return max(usable, key=lambda m: m.created) if usable else None
+
+
+def resolve_model(cfg: AiConfig, models: list[ModelInfo] | None = None) -> AiConfig:
+    """เติม vision/effort จากรายชื่อโมเดลจริง — ใช้กับค่าตั้งที่บันทึกก่อนมีข้อมูลนี้ หรือพิมพ์รหัสโมเดลเอง"""
+    models = list_models() if models is None else models
+    info = next((m for m in models if m.id == cfg.model), None)
+    if info is None:
+        raise AiError(f'ใช้โมเดล {cfg.model} ไม่ได้ — ไม่มีในรายชื่อ หรือเป็นรุ่นที่ใช้กับการสนทนาไม่ได้ (เช่น :batch) '
+                      '— เลือกโมเดลใหม่ในตั้งค่า AI')
+    return replace(cfg, vision=info.vision, effort=info.quick_effort, checked=info.id)
 
 
 # ---------------------------------------------------------------- เรียก API
@@ -185,33 +227,48 @@ def _error_text(status: int, body: bytes) -> str:
 
 
 class OpenRouter:
-    def __init__(self, api_key: str, model: str, timeout: float = 180, opener=urllib.request.urlopen):
+    def __init__(self, api_key: str, model: str, timeout: float = 180, opener=urllib.request.urlopen,
+                 effort: str = ''):
         if not api_key or not model:
             raise AiError('ยังไม่ได้ตั้งค่า API key และโมเดล')
         self.api_key, self.model, self.timeout, self.opener = api_key, model, timeout, opener
+        self.effort = effort
 
     @classmethod
     def from_config(cls, cfg: AiConfig | None = None) -> OpenRouter:
         cfg = cfg or load_config()
-        return cls(cfg.api_key, cfg.model)
+        return cls(cfg.api_key, cfg.model, effort=cfg.effort)
 
     def chat(self, messages: list[dict], temperature: float | None = None, max_tokens: int | None = None) -> Reply:
         payload: dict = {'model': self.model, 'messages': messages}
         if temperature is not None:
-            payload['temperature'] = temperature
+            payload['temperature'] = temperature        # โมเดลที่ไม่รองรับ OpenRouter ข้ามให้เอง
         if max_tokens is not None:
             payload['max_tokens'] = max_tokens
+        if self.effort:
+            payload['reasoning'] = {'effort': self.effort}
         req = urllib.request.Request(
             f'{API}/chat/completions', data=json.dumps(payload).encode('utf-8'), method='POST',
             headers={'Authorization': f'Bearer {self.api_key}', 'Content-Type': 'application/json',
                      'X-OpenRouter-Title': APP_TITLE})
         data = _send(req, self.timeout, self.opener)
         try:
-            text = data['choices'][0]['message'].get('content') or ''
+            choice = data['choices'][0]
+            text = choice['message'].get('content') or ''
         except (KeyError, IndexError, TypeError, AttributeError):
             raise AiError('คำตอบไม่มีข้อความ') from None
         cost = _price((data.get('usage') or {}).get('cost'))
+        if not text.strip():
+            if choice.get('finish_reason') == 'length':
+                raise AiError('โมเดลใช้ token หมดกับการคิดก่อนตอบ จึงไม่มีคำตอบ (ยังเสียค่าใช้จ่าย) — '
+                              'เปิดตั้งค่า AI แล้วเลือกโมเดลจากรายชื่ออีกครั้ง โปรแกรมจะลดระดับการคิดให้ '
+                              'หรือเลือกโมเดลอื่น')
+            raise AiError('โมเดลตอบกลับว่าง')
         return Reply(text=text, cost=cost, model=str(data.get('model') or self.model))
+
+    def ping(self) -> Reply:
+        """ทดสอบว่าเรียกโมเดลนี้ได้ (คำขอสั้นมาก ค่าใช้จ่ายแทบเป็นศูนย์)"""
+        return self.chat([{'role': 'user', 'content': 'Reply with the single word: ok'}], max_tokens=1000)
 
 
 def image_part(png: bytes) -> dict:

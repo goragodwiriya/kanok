@@ -176,6 +176,59 @@ class ModelsTest(unittest.TestCase):
         self.assertEqual(ai.pick_default(models).id, 'anthropic/claude-sonnet-new')
 
 
+class ReasoningAndBatchTest(unittest.TestCase):
+    """แก้ตามที่ทดสอบจริง 2026-12-07: รุ่น :batch ตอบ 404, โมเดลที่คิดก่อนตอบใช้ token หมดจนคำตอบว่าง"""
+    DATA = {'data': [
+        {'id': 'deepseek/flash', 'name': 'Flash', 'endpoints': ['/api/v1/chat/completions'],
+         'architecture': {'input_modalities': ['text', 'image']}, 'pricing': {'prompt': '0.00000005', 'completion': '0.0000005'},
+         'reasoning': {'mandatory': False, 'supported_efforts': ['max', 'high', 'low', 'none'], 'default_effort': 'high'}},
+        {'id': 'deepseek/flash:batch', 'name': 'Flash batch', 'endpoints': ['/api/v1/batches'],
+         'architecture': {'input_modalities': ['text', 'image']}, 'pricing': {'prompt': '0.00000005', 'completion': '0.0000001'}},
+        {'id': 'anthropic/sonnet', 'name': 'Sonnet', 'endpoints': ['/api/v1/chat/completions', '/api/v1/messages'],
+         'architecture': {'input_modalities': ['text', 'image']}, 'pricing': {'prompt': '0.000002', 'completion': '0.00001'},
+         'reasoning': {'mandatory': True, 'supported_efforts': ['high', 'medium', 'low'], 'default_effort': 'high'}},
+        {'id': 'plain/model', 'name': 'Plain', 'architecture': {'input_modalities': ['text']},
+         'pricing': {'prompt': '0.000001', 'completion': '0.000002'}},
+    ]}
+
+    def test_batch_models_filtered_and_efforts(self):
+        by = {m.id: m for m in ai.parse_models(self.DATA)}
+        self.assertNotIn('deepseek/flash:batch', by)
+        self.assertEqual(by['deepseek/flash'].quick_effort, 'none')      # ปิดได้ = ปิด
+        self.assertEqual(by['anthropic/sonnet'].quick_effort, 'low')     # บังคับคิด = ระดับต่ำสุดที่รองรับ
+        self.assertEqual(by['plain/model'].quick_effort, '')             # ไม่คิดก่อนตอบ = ไม่ส่ง
+        self.assertIn('ปิดการคิด', by['deepseek/flash'].note())
+
+    def test_resolve_model(self):
+        models = ai.parse_models(self.DATA)
+        cfg = ai.resolve_model(ai.AiConfig('k', 'anthropic/sonnet'), models)
+        self.assertEqual((cfg.vision, cfg.effort, cfg.checked), (True, 'low', 'anthropic/sonnet'))
+        with self.assertRaises(ai.AiError) as ctx:
+            ai.resolve_model(ai.AiConfig('k', 'deepseek/flash:batch'), models)
+        self.assertIn(':batch', str(ctx.exception))
+
+    def test_effort_sent(self):
+        opener = FakeOpener(completion('ok'))
+        ai.OpenRouter('k', 'deepseek/flash', opener=opener, effort='none').chat([])
+        self.assertEqual(json.loads(opener.requests[0].data)['reasoning'], {'effort': 'none'})
+        opener = FakeOpener(completion('ok'))
+        ai.OpenRouter('k', 'plain/model', opener=opener).chat([])
+        self.assertNotIn('reasoning', json.loads(opener.requests[0].data))
+
+    def test_empty_reply_after_thinking(self):
+        body = completion('')
+        body['choices'][0]['finish_reason'] = 'length'
+        with self.assertRaises(ai.AiError) as ctx:
+            ai.OpenRouter('k', 'm', opener=FakeOpener(body)).chat([])
+        self.assertIn('การคิด', str(ctx.exception))
+
+    def test_batch_404_message(self):
+        opener = FakeOpener({'error': {'code': 404, 'message': 'cannot be used with the chat/completions endpoint'}}, 404)
+        with self.assertRaises(ai.AiError) as ctx:
+            ai.OpenRouter('k', 'deepseek/flash:batch', opener=opener).chat([])
+        self.assertIn('เลือกโมเดลใหม่', str(ctx.exception))
+
+
 class SuggestTest(unittest.TestCase):
     def test_batches_and_sanitises(self):
         def reply(messages, temperature):

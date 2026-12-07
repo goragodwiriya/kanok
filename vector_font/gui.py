@@ -804,6 +804,22 @@ class MainWindow(QMainWindow):
             if not self.ai_settings():
                 return None
             cfg = ai.load_config()
+        if cfg.checked != cfg.model:
+            # ค่าตั้งเก่าหรือพิมพ์รหัสโมเดลเอง: ดูคุณสมบัติจากรายชื่อจริงก่อน (ระดับการคิด, ดูภาพได้ไหม, ใช้กับ chat ได้ไหม)
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                cfg = ai.resolve_model(cfg)
+                ai.save_config(cfg)
+            except ai.AiError as e:
+                QApplication.restoreOverrideCursor()
+                if 'ไม่มีในรายชื่อ' in str(e):
+                    msg.warn(self, 'AI', str(e))
+                    return None if not self.ai_settings() else self.ai_client()
+            except OSError:
+                pass
+            finally:
+                if QApplication.overrideCursor() is not None:
+                    QApplication.restoreOverrideCursor()
         try:
             return ai.OpenRouter.from_config(cfg)
         except ai.AiError as e:
