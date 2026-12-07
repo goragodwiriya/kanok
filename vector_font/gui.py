@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDial
                                QLineEdit, QListView, QListWidget, QMainWindow, QMessageBox, QProgressBar, QPushButton,
                                QSizePolicy, QSplitter, QStackedWidget, QToolBar, QVBoxLayout, QWidget)
 
-from . import __version__, build, css, preview, scanner
+from . import __version__, ai, build, css, preview, scanner
 from . import settings as S
 from .dialogs import ImportOptionsDialog, NewProjectDialog, ReportDialog, SettingsDialog
 from .project import CLASS_NAME, IconData, Project
@@ -158,10 +158,15 @@ class MainWindow(QMainWindow):
                                        'build แล้วเทียบกับฟอนต์และ CSS ชุดเดิม (ต้องผ่านก่อนนำไปใช้)')
         self.act_settings = self._action('ตั้งค่าชุดไอคอน…', self.open_settings, 'Ctrl+,', 'preferences-system')
         self.act_menu_entry = self._action('เพิ่มในเมนูโปรแกรม', self.install_menu_entry)
+        self.act_ai_settings = self._action('ตั้งค่า AI (OpenRouter)…', self.ai_settings)
+        self.act_ai_suggest = self._action('แนะนำชื่อและคำค้น…', self.ai_suggest, 'Ctrl+Shift+K', '',
+                                           'ให้ AI ดูภาพไอคอนที่เลือก แล้วเสนอคำค้นไทย/อังกฤษและชื่อเรียกแทน')
+        self.act_ai_generate = self._action('สร้างไอคอนด้วย AI…', self.ai_generate, 'Ctrl+Shift+G', '',
+                                            'อธิบายเป็นข้อความ ให้ AI วาดหลายแบบ แล้วเลือกเพิ่มเป็นไอคอนใหม่')
         self.act_about = self._action('เกี่ยวกับ', self.about)
         self.project_actions = [self.act_save, self.act_save_as, self.act_import, self.act_import_dir, self.act_new_icon,
                                 self.act_scan, self.act_preview, self.act_build, self.act_verify,
-                                self.act_settings, self.act_select_all, self.act_find]
+                                self.act_settings, self.act_select_all, self.act_find, self.act_ai_generate]
 
     def _build_menus(self):
         bar = self.menuBar()
@@ -186,6 +191,10 @@ class MainWindow(QMainWindow):
         m.addActions([self.act_build, self.act_verify, self.act_preview])
         m.addSeparator()
         m.addAction(self.act_settings)
+        m = bar.addMenu('AI')
+        m.addActions([self.act_ai_suggest, self.act_ai_generate])
+        m.addSeparator()
+        m.addAction(self.act_ai_settings)
         m = bar.addMenu('ช่วยเหลือ')
         m.addActions([self.act_menu_entry, self.act_about])
         self.refresh_recent_menu()
@@ -271,6 +280,7 @@ class MainWindow(QMainWindow):
         self.act_delete.setEnabled(selected > 0)
         self.act_duplicate.setEnabled(selected > 0)
         self.act_edit_glyph.setEnabled(selected == 1)
+        self.act_ai_suggest.setEnabled(selected > 0)
         self.act_unknown.setEnabled(self.model.usage is not None)
         self.filter_mode.setEnabled(self.model.usage is not None)
         self.search.setEnabled(has)
@@ -563,6 +573,103 @@ class MainWindow(QMainWindow):
         self.select_codes({icon.code for icon, _ in added})
         notes = [n for _, ns in added for n in ns]
         self.statusBar().showMessage(f'เพิ่ม {len(added)} ไอคอน' + (f' — {"; ".join(notes)}' if notes else ''), 8000)
+
+    # ------------------------------------------------------------ AI (OpenRouter)
+
+    def ai_settings(self) -> bool:
+        from .ai_dialogs import AiSettingsDialog
+        dlg = AiSettingsDialog(self, ai.load_config())
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return False
+        cfg = dlg.values()
+        try:
+            path = ai.save_config(cfg)
+        except OSError as e:
+            QMessageBox.critical(self, 'บันทึกไม่ได้', str(e))
+            return False
+        self.statusBar().showMessage(f'บันทึกค่าตั้ง AI ที่ {path}', 6000)
+        return cfg.ready
+
+    def ai_client(self):
+        cfg = ai.load_config()
+        if not cfg.ready:
+            QMessageBox.information(self, 'AI', 'ตั้งค่า API key และโมเดลของ OpenRouter ก่อน')
+            if not self.ai_settings():
+                return None
+            cfg = ai.load_config()
+        try:
+            return ai.OpenRouter.from_config(cfg)
+        except ai.AiError as e:
+            QMessageBox.warning(self, 'AI', str(e))
+            return None
+
+    def ai_suggest(self):
+        icons = self.selected_icons()
+        if self.project is None or not icons:
+            return
+        client = self.ai_client()
+        if client is None:
+            return
+        requests = -(-len(icons) // ai.BATCH)
+        warn = '' if ai.load_config().vision else '\n\nโมเดลที่ตั้งไว้อาจดูภาพไม่ได้ (เลือกจากรายชื่อที่ "ดูภาพได้")'
+        if (len(icons) > ai.BATCH or warn) and QMessageBox.question(
+                self, 'AI แนะนำชื่อและคำค้น',
+                f'ส่งภาพ {len(icons)} ไอคอนไปที่ OpenRouter ({requests} คำขอ) — คิดค่าใช้จ่ายตามบัญชี{warn}\n\nทำต่อไหม'
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        from .ai_dialogs import SuggestDialog
+        dlg = SuggestDialog(self, self.project, icons, client, self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            self.apply_suggestions(dlg.chosen())
+
+    def apply_suggestions(self, chosen: list[tuple[int, list[str], str | None]]):
+        """เพิ่มคำค้นเข้าแท็ก และชื่อเรียกแทน (ไม่ลบชื่อเดิม) — ย้อนกลับได้ในครั้งเดียว"""
+        before = copy.deepcopy(self.project.raw)
+        skipped = []
+        for code, tags, alias in chosen:
+            icon = self.project.find(code)
+            if icon is None:
+                continue
+            if tags:
+                have = {t.lower() for t in icon.tags}
+                self.project.set_tags(code, icon.tags + [t for t in tags if t.lower() not in have])
+            if alias:
+                try:
+                    self.project.set_names(code, icon.names + [alias])
+                except ValueError as e:
+                    skipped.append(f'{self.project.prefix}{alias}: {e}')
+        if self.project.raw == before:
+            return
+        self._commit(before)
+        self.modified = True
+        self.model.reload()
+        self.select_codes({code for code, _, _ in chosen})
+        self.statusBar().showMessage(f'ใช้คำแนะนำของ AI กับ {len(chosen)} ไอคอน (ย้อนกลับได้)', 8000)
+        if skipped:
+            QMessageBox.information(self, 'ชื่อเรียกแทนที่ไม่ได้เพิ่ม', '\n'.join(skipped))
+
+    def ai_examples(self) -> list:
+        """ตัวอย่างสไตล์: ไอคอนที่เลือก หรือไอคอนขนาด path ปานกลางในชุด 4 ตัว"""
+        chosen = self.selected_icons()
+        if chosen:
+            return chosen[:5]
+        icons = sorted(self.model.icons, key=lambda i: sum(len(d) for d in i.paths))
+        middle = [i for i in icons if 300 <= sum(len(d) for d in i.paths) <= ai.MAX_EXAMPLE_PATH]
+        return middle[::max(1, len(middle) // 4)][:4]
+
+    def ai_generate(self):
+        if self.project is None:
+            return
+        client = self.ai_client()
+        if client is None:
+            return
+        from .ai_dialogs import GenerateDialog
+        dlg = GenerateDialog(self, self.project, self.ai_examples(), client, self)
+        if dlg.exec() != QDialog.DialogCode.Accepted or dlg.selected() is None:
+            return
+        self._add_items([dlg.selected().icon])
+        if dlg.edit_after and len(self.selected_icons()) == 1:
+            self.edit_glyph(self.selected_icons()[0].code)
 
     def delete_selected(self):
         icons = self.selected_icons()

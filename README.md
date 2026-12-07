@@ -73,6 +73,25 @@ Open "Vector Font" from the menu, or run `bin/vector-font-gui [selection.json]`.
 - Edited icons are marked (`vectorFont.edited`), so verification reports them as intended changes (info, not
   errors). Paths are written as absolute coordinates with 3 decimals, and re-reading and re-writing gives the same text.
 
+### AI (OpenRouter, optional)
+
+Set it up under AI → AI settings: enter an OpenRouter API key, then "load list" to pick a model (prices per million
+tokens and image-capable models are shown). Everything else works without it.
+
+- **Suggest names and keywords** (Ctrl+Shift+K): sends pictures of the selected icons to an image-capable model
+  (12 per request) for English/Thai keywords and a suggested name. Review and edit in a table before applying.
+  Keywords are added to tags; names are only added as **aliases** (unticked by default, existing names untouched).
+- **Generate an icon with AI** (Ctrl+Shift+G): describe the icon (Thai or English) and get several SVG drafts at once.
+  The selected icons (or four medium-sized ones) are sent as style examples. Every draft goes through the same
+  importer as SVG files (strokes to outlines, one colour). Pick one, then "add as new icon" or "add and edit".
+  The source is recorded as `AI (<model>): <description>`.
+- AI results are always drafts: nothing enters the set until you apply it, and it can be undone. The estimated
+  cost comes from `usage.cost`.
+- The **key** is stored in `~/.config/vector-font/ai.json` with mode 600 (folder 700), outside htdocs and the repo,
+  separate from the web apps' `Gcms\Ai` key. Only icon pictures/paths and your description are sent; the
+  attribution header carries only the program name.
+- Not done yet: generating from images (image model, then tracing to outlines).
+
 ## Commands
 
 ```bash
@@ -125,4 +144,4 @@ Chrome or picosvg are missing.
 2. **Import: SVG/folders/zip, stroke icons, other icon fonts, selection.json** (done; Fontello is not supported)
 3. **PySide6 UI: icon manager and a usage scanner across projects (multiple font sets)** (done)
 4. **Glyph editor** (done)
-5. AI through OpenRouter (names/keywords, then text-to-icon, then image-to-icon); results are always drafts
+5. **AI through OpenRouter: names/keywords, text-to-icon** (done); image-to-icon (tracing) not done

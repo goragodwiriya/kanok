@@ -1,0 +1,348 @@
+"""AI ผ่าน OpenRouter (ไม่บังคับใช้ — ไม่ตั้งค่าโปรแกรมก็ทำงานครบ)
+
+- แนะนำชื่อ/คำค้นไทย-อังกฤษจากภาพไอคอน (ต้องใช้โมเดลที่ดูภาพได้)
+- สร้างไอคอนจากข้อความ: โมเดลเขียน SVG หลายแบบ แต่ละแบบผ่าน importer.svg_to_icon เหมือนไฟล์ที่นำเข้า
+  ผลเป็นร่างเสมอ — ผู้ใช้เลือก แก้ แล้วจึงเพิ่มเข้าชุด
+
+ความปลอดภัยและความเป็นส่วนตัว
+- API key เก็บที่ ~/.config/vector-font/ai.json สิทธิ์ 600 (โฟลเดอร์ 700) นอก htdocs และไม่อยู่ใน repo
+- ส่งไปแค่ภาพ/path ของไอคอนกับข้อความคำสั่ง หัว attribution ใช้ชื่อโปรแกรมทั่วไป ไม่มีข้อมูลผู้ใช้
+- คำตอบของโมเดลเป็นข้อมูลภายนอก: ใช้เฉพาะ SVG ที่ผ่าน picosvg (ไม่อ่าน entity ภายนอก) และ JSON ที่ตรวจรูปแล้ว
+
+API อ้างอิงเอกสาร OpenRouter (อ่าน 2026-12-07): POST /api/v1/chat/completions, GET /api/v1/models
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Callable
+
+API = 'https://openrouter.ai/api/v1'
+APP_TITLE = 'Vector Font'
+CONFIG_DIR = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'vector-font'
+CONFIG_FILE = CONFIG_DIR / 'ai.json'
+BATCH = 12                  # ไอคอนต่อคำขอตอนแนะนำคำค้น
+MAX_EXAMPLE_PATH = 1800     # ตัวอย่างสไตล์ที่ path ยาวกว่านี้ไม่ส่ง (เปลือง token)
+
+ERRORS = {
+    400: 'คำขอไม่ถูกต้อง',
+    401: 'API key ไม่ถูกต้องหรือถูกปิด',
+    402: 'เครดิตไม่พอ — เติมเครดิตที่ openrouter.ai',
+    403: 'ถูกปฏิเสธ (สิทธิ์ หรือถูกกรองเนื้อหา)',
+    408: 'หมดเวลารอ',
+    413: 'คำขอใหญ่เกิน',
+    429: 'ส่งถี่เกิน — รอสักครู่แล้วลองใหม่',
+    502: 'โมเดลที่เลือกล่มหรือตอบผิดรูป',
+    503: 'ไม่มีผู้ให้บริการที่ตรงเงื่อนไขในตอนนี้',
+}
+
+
+class AiError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- ค่าตั้ง
+
+@dataclass
+class AiConfig:
+    api_key: str = ''
+    model: str = ''
+    vision: bool = False        # โมเดลที่เลือกรับภาพได้ (จากรายชื่อโมเดล)
+
+    @property
+    def ready(self) -> bool:
+        return bool(self.api_key and self.model)
+
+
+def load_config(path: Path | None = None) -> AiConfig:
+    path = path or CONFIG_FILE
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+        return AiConfig(**{k: v for k, v in data.items() if k in AiConfig.__dataclass_fields__})
+    except (OSError, ValueError, TypeError):
+        return AiConfig()
+
+
+def save_config(cfg: AiConfig, path: Path | None = None) -> Path:
+    """เขียนแบบเฉพาะเจ้าของอ่านได้ (600) — สร้างไฟล์ด้วยสิทธิ์นี้ตั้งแต่แรก ไม่มีช่วงที่คนอื่นอ่านได้"""
+    path = path or CONFIG_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    os.chmod(path.parent, 0o700)
+    tmp = path.with_name(f'.{path.name}.tmp')
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        json.dump(asdict(cfg), f, ensure_ascii=False)
+    os.replace(tmp, path)
+    os.chmod(path, 0o600)
+    return path
+
+
+# ---------------------------------------------------------------- รายชื่อโมเดล
+
+@dataclass
+class ModelInfo:
+    id: str
+    name: str
+    created: int = 0
+    context_length: int = 0
+    input_modalities: list[str] = field(default_factory=list)
+    prompt_price: float = 0.0           # USD ต่อ token (-1 = ราคาแปรผัน เช่น openrouter/auto)
+    completion_price: float = 0.0
+
+    @property
+    def vision(self) -> bool:
+        return 'image' in self.input_modalities
+
+    def price_text(self) -> str:
+        if self.prompt_price < 0 or self.completion_price < 0:
+            return 'ราคาแปรผัน'
+        if self.prompt_price == 0 and self.completion_price == 0:
+            return 'ฟรี'
+        return f'${self.prompt_price * 1e6:.2f} / ${self.completion_price * 1e6:.2f} ต่อล้าน token'
+
+    def label(self) -> str:
+        return f'{self.name}  —  {self.price_text()}' + ('  · ดูภาพได้' if self.vision else '')
+
+
+def _price(value) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def parse_models(data: dict) -> list[ModelInfo]:
+    models = []
+    for m in data.get('data', []):
+        if not isinstance(m, dict) or not m.get('id'):
+            continue
+        arch, pricing = m.get('architecture') or {}, m.get('pricing') or {}
+        models.append(ModelInfo(id=str(m['id']), name=str(m.get('name') or m['id']), created=int(m.get('created') or 0),
+                                context_length=int(m.get('context_length') or 0),
+                                input_modalities=list(arch.get('input_modalities') or []),
+                                prompt_price=_price(pricing.get('prompt')),
+                                completion_price=_price(pricing.get('completion'))))
+    return sorted(models, key=lambda x: x.name.lower())
+
+
+def list_models(timeout: float = 30, opener=urllib.request.urlopen) -> list[ModelInfo]:
+    """รายชื่อโมเดลที่ตอบเป็นข้อความ (ไม่ต้องใช้ key)"""
+    req = urllib.request.Request(f'{API}/models', headers={'X-OpenRouter-Title': APP_TITLE})
+    return parse_models(_send(req, timeout, opener))
+
+
+def pick_default(models: list[ModelInfo]) -> ModelInfo | None:
+    """เลือกโมเดลเริ่มต้นจากรายชื่อจริง: ดูภาพได้ ไม่ใช่ตัวฟรี/ตัวเลือกอัตโนมัติ ตามลำดับผู้ผลิต แล้วเอารุ่นใหม่สุด"""
+    usable = [m for m in models if m.vision and m.prompt_price > 0 and not m.id.endswith(':free')]
+    for prefix in ('anthropic/claude-sonnet', 'google/gemini', 'openai/gpt'):
+        group = [m for m in usable if m.id.startswith(prefix)]
+        if group:
+            return max(group, key=lambda m: m.created)
+    return max(usable, key=lambda m: m.created) if usable else None
+
+
+# ---------------------------------------------------------------- เรียก API
+
+@dataclass
+class Reply:
+    text: str
+    cost: float = 0.0
+    model: str = ''
+
+
+def _send(req: urllib.request.Request, timeout: float, opener) -> dict:
+    try:
+        with opener(req, timeout=timeout) as resp:
+            body = resp.read()
+    except urllib.error.HTTPError as e:
+        raise AiError(_error_text(e.code, e.read())) from None
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise AiError(f'เชื่อมต่อ OpenRouter ไม่ได้: {getattr(e, "reason", e)}') from None
+    try:
+        data = json.loads(body)
+    except ValueError:
+        raise AiError('OpenRouter ตอบกลับไม่ใช่ JSON') from None
+    if isinstance(data, dict) and isinstance(data.get('error'), dict):     # error ระหว่างสร้าง มากับ HTTP 200 ได้
+        raise AiError(_error_text(int(data['error'].get('code') or 0), body))
+    return data
+
+
+def _error_text(status: int, body: bytes) -> str:
+    message = ''
+    try:
+        message = str(json.loads(body).get('error', {}).get('message', ''))[:300]
+    except (ValueError, AttributeError):
+        pass
+    head = ERRORS.get(status, f'HTTP {status}')
+    return f'{head}: {message}' if message else head
+
+
+class OpenRouter:
+    def __init__(self, api_key: str, model: str, timeout: float = 180, opener=urllib.request.urlopen):
+        if not api_key or not model:
+            raise AiError('ยังไม่ได้ตั้งค่า API key และโมเดล')
+        self.api_key, self.model, self.timeout, self.opener = api_key, model, timeout, opener
+
+    @classmethod
+    def from_config(cls, cfg: AiConfig | None = None) -> OpenRouter:
+        cfg = cfg or load_config()
+        return cls(cfg.api_key, cfg.model)
+
+    def chat(self, messages: list[dict], temperature: float | None = None, max_tokens: int | None = None) -> Reply:
+        payload: dict = {'model': self.model, 'messages': messages}
+        if temperature is not None:
+            payload['temperature'] = temperature
+        if max_tokens is not None:
+            payload['max_tokens'] = max_tokens
+        req = urllib.request.Request(
+            f'{API}/chat/completions', data=json.dumps(payload).encode('utf-8'), method='POST',
+            headers={'Authorization': f'Bearer {self.api_key}', 'Content-Type': 'application/json',
+                     'X-OpenRouter-Title': APP_TITLE})
+        data = _send(req, self.timeout, self.opener)
+        try:
+            text = data['choices'][0]['message'].get('content') or ''
+        except (KeyError, IndexError, TypeError, AttributeError):
+            raise AiError('คำตอบไม่มีข้อความ') from None
+        cost = _price((data.get('usage') or {}).get('cost'))
+        return Reply(text=text, cost=cost, model=str(data.get('model') or self.model))
+
+
+def image_part(png: bytes) -> dict:
+    return {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,' + base64.b64encode(png).decode()}}
+
+
+def extract_json(text: str):
+    """JSON จากคำตอบ — ยอมรับ code fence และข้อความนำหน้า/ต่อท้าย"""
+    text = re.sub(r'^```(?:json)?\s*|\s*```$', '', text.strip(), flags=re.I | re.M)
+    for opener, closer in (('{', '}'), ('[', ']')):
+        start, end = text.find(opener), text.rfind(closer)
+        if start != -1 and end > start:
+            try:
+                return json.loads(text[start:end + 1])
+            except ValueError:
+                continue
+    raise AiError('คำตอบไม่ใช่ JSON ที่อ่านได้')
+
+
+# ---------------------------------------------------------------- แนะนำชื่อ/คำค้น
+
+@dataclass
+class Suggestion:
+    name: str = ''
+    tags_en: list[str] = field(default_factory=list)
+    tags_th: list[str] = field(default_factory=list)
+
+    @property
+    def tags(self) -> list[str]:
+        return self.tags_en + self.tags_th
+
+
+SUGGEST_SYSTEM = (
+    'You label glyphs of a monochrome icon font used by Thai and English web applications. '
+    'Describe only what is visible in each picture. Reply with JSON only.')
+
+
+def _clean_words(values, limit: int) -> list[str]:
+    out = []
+    for v in values if isinstance(values, list) else []:
+        word = re.sub(r'\s+', ' ', str(v).replace(',', ' ')).strip()[:40]
+        if word and word.lower() not in (w.lower() for w in out):
+            out.append(word)
+    return out[:limit]
+
+
+def suggest(client: OpenRouter, items: list[tuple[str, bytes, list[str]]],
+            progress: Callable[[int, int], None] | None = None) -> tuple[dict[str, Suggestion], float]:
+    """items = [(รหัสอ้างอิง, PNG, ชื่อปัจจุบัน)] → ({รหัส: Suggestion}, ค่าใช้จ่ายรวม USD)"""
+    from .importer import slug
+    results: dict[str, Suggestion] = {}
+    cost = 0.0
+    for start in range(0, len(items), BATCH):
+        batch = items[start:start + BATCH]
+        content: list[dict] = [{'type': 'text', 'text': (
+            'For each icon below give: "name" — a short English kebab-case class name for the picture; '
+            '"en" — 3 to 6 English search keywords; "th" — 2 to 5 Thai search keywords. '
+            'Reply exactly as {"icons":[{"id":"...","name":"...","en":[...],"th":[...]}]} with every id.')}]
+        for ref, png, names in batch:
+            content.append({'type': 'text', 'text': f'id {ref} (current class names: {", ".join(names) or "-"})'})
+            content.append(image_part(png))
+        reply = client.chat([{'role': 'system', 'content': SUGGEST_SYSTEM}, {'role': 'user', 'content': content}],
+                            temperature=0.2)
+        cost += reply.cost
+        data = extract_json(reply.text)
+        rows = data.get('icons', []) if isinstance(data, dict) else data
+        for row in rows if isinstance(rows, list) else []:
+            if not isinstance(row, dict):
+                continue
+            ref = str(row.get('id', ''))
+            if ref in {r for r, _, _ in batch}:
+                results[ref] = Suggestion(name=slug(str(row.get('name', '')))[:48],
+                                          tags_en=_clean_words(row.get('en'), 6),
+                                          tags_th=_clean_words(row.get('th'), 5))
+        if progress:
+            progress(min(start + BATCH, len(items)), len(items))
+    return results, cost
+
+
+# ---------------------------------------------------------------- สร้างไอคอนจากข้อความ
+
+GENERATE_SYSTEM = (
+    'You draw glyphs for a monochrome icon font. Output exactly one SVG document and nothing else. '
+    'Rules: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"> containing only <path d="..."/> '
+    'elements (shapes like <rect>/<circle> are also fine); solid fill only — no stroke, no colours other than '
+    'black, no gradients, no <style>, no <text>, no images, no transforms. Holes must be real holes '
+    '(use fill-rule="evenodd" or a white shape on top). Keep the drawing roughly within 64..960 on both axes, '
+    'centred, simple and legible at 16px, matching the weight and corner style of the examples.')
+
+
+@dataclass
+class Candidate:
+    icon: object | None = None          # IconData ที่ผ่านการแปลงแล้ว
+    svg: str = ''
+    error: str = ''
+    cost: float = 0.0
+
+
+def _example_svgs(examples: list[tuple[str, list[str], float]]) -> list[str]:
+    out = []
+    for name, paths, width in examples:
+        d = ' '.join(paths)
+        if d and len(d) <= MAX_EXAMPLE_PATH:
+            out.append(f'{name}: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:g} 1024">'
+                       f'<path d="{d}"/></svg>')
+    return out[:5]
+
+
+def generate(client: OpenRouter, prompt: str, examples: list[tuple[str, list[str], float]], count: int = 4,
+             height: float = 1024) -> list[Candidate]:
+    """ขอ SVG count แบบพร้อมกัน — แต่ละแบบแปลงด้วย svg_to_icon (เส้น → รูปทึบ, รวมเป็นสีเดียว)"""
+    from .importer import slug, svg_to_icon
+    shots = _example_svgs(examples)
+    user = ('Style examples from the same icon set:\n' + '\n'.join(shots) + '\n\n' if shots else '') + \
+        f'Draw this icon: {prompt.strip()}'
+    messages = [{'role': 'system', 'content': GENERATE_SYSTEM}, {'role': 'user', 'content': user}]
+    name = slug(prompt)[:40] or 'ai-icon'
+
+    def one(i: int) -> Candidate:
+        try:
+            reply = client.chat(messages, temperature=0.6 + 0.1 * i, max_tokens=6000)
+        except AiError as e:
+            return Candidate(error=str(e))
+        m = re.search(r'<svg\b.*?</svg>', reply.text, re.S | re.I)
+        if not m:
+            return Candidate(error='คำตอบไม่มี SVG', cost=reply.cost)
+        try:
+            icon = svg_to_icon(m.group(0), name, height, f'AI ({reply.model})')
+        except ValueError as e:
+            return Candidate(svg=m.group(0), error=f'SVG ใช้ไม่ได้: {e}', cost=reply.cost)
+        return Candidate(icon=icon, svg=m.group(0), cost=reply.cost)
+
+    with ThreadPoolExecutor(max_workers=min(4, max(1, count))) as pool:
+        return list(pool.map(one, range(count)))
