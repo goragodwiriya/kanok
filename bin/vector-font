@@ -1,0 +1,8 @@
+#!/bin/bash
+# คำสั่ง vector-font (สร้างและตรวจฟอนต์ไอคอน) — ใช้ venv ของโปรแกรมถ้ามี ไม่มีก็ใช้ python3 ของระบบ
+APP_DIR="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}/vector-font"
+PY="$DATA/venv/bin/python"
+[[ -x "$PY" ]] || PY="$(command -v python3)"
+export PYTHONPATH="$APP_DIR${PYTHONPATH:+:$PYTHONPATH}"
+exec "$PY" -m vector_font "$@"
