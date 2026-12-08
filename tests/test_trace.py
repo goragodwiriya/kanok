@@ -14,8 +14,8 @@ from PIL import Image, ImageDraw
 try:
     import vtracer  # noqa: F401
 
-    from vector_font import trace
-    from vector_font.importer import import_sources
+    from kanok import trace
+    from kanok.importer import import_sources
 except ImportError:
     trace = None
 
@@ -83,8 +83,8 @@ class TraceDialogTest(unittest.TestCase):
     def test_dialog(self):
         try:
             from PySide6.QtWidgets import QApplication, QDialog
-            from vector_font.project import Project
-            from vector_font.trace_dialog import TraceDialog
+            from kanok.project import Project
+            from kanok.trace_dialog import TraceDialog
         except ImportError:
             self.skipTest('ไม่มี PySide6')
         app = QApplication.instance() or QApplication([])

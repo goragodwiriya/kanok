@@ -1,6 +1,6 @@
-"""หน้าต่างหลัก Vector Font — จัดการชุดไอคอน: ดู ค้นหา นำเข้า ลบ เปลี่ยนชื่อ สแกนการใช้งาน build และตรวจ
+"""หน้าต่างหลัก Kanok — จัดการชุดไอคอน: ดู ค้นหา นำเข้า ลบ เปลี่ยนชื่อ สแกนการใช้งาน build และตรวจ
 
-python -m vector_font.gui [selection.json]   (ปกติเปิดผ่าน bin/vector-font-gui หรือเมนูโปรแกรม)
+kanok [selection.json] หรือ python -m kanok.gui [selection.json]   (ปกติเปิดจากเมนูโปรแกรม)
 
 - แก้ได้เฉพาะชื่อคลาสและแท็ก codepoint ของไอคอนเดิมแก้ไม่ได้
 - การแก้ทุกครั้งย้อนกลับได้ (Ctrl+Z) และยังไม่ลงไฟล์จนกว่าจะบันทึก
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -21,17 +22,16 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QD
                                QMainWindow, QMenu, QProgressBar, QPushButton, QScrollArea, QSlider, QSplitter,
                                QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
-from . import __version__, ai, build, css, msg, preview, scanner, theme
+from . import __version__, ai, build, css, desktop_entry, msg, paths, preview, scanner, theme
 from . import settings as S
 from .dialogs import ImportOptionsDialog, NewProjectDialog, ReportDialog, SettingsDialog
 from .project import CLASS_NAME, IconData, Project
 from .theme import styled
 from .widgets import DetailsPanel, IconDelegate, IconFilter, IconModel, thumb_grid
 
-APP_ID = 'vector-font'
+APP_ID = paths.APP
 APP_DIR = Path(__file__).resolve().parent.parent
 APP_ICON_FILE = APP_DIR / 'assets' / 'icon.svg'
-NOWJS_SELECTION = Path('/mnt/Server/htdocs/now.js/adminframework/Now/css/selection.json')
 IMPORT_FILTER = ('ไอคอน ฟอนต์ และภาพ (*.svg *.zip *.ttf *.otf *.woff *.woff2 *.json *.png *.jpg *.jpeg *.webp);;'
                  'ทุกไฟล์ (*)')
 IMAGE_LIKE = {'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'}
@@ -68,7 +68,7 @@ class MainWindow(QMainWindow):
         self.undo_stack: list[dict] = []
         self.redo_stack: list[dict] = []
         self.scan_thread: ScanThread | None = None
-        self.setWindowIcon(QIcon.fromTheme(APP_ID, QIcon(str(APP_ICON_FILE))))
+        self.setWindowIcon(QIcon.fromTheme(paths.DESKTOP_ID, QIcon(str(APP_ICON_FILE))))
         self.setAcceptDrops(True)
         self.resize(1280, 820)
 
@@ -152,10 +152,10 @@ class MainWindow(QMainWindow):
         self.act_edit_glyph = self._action('แก้รูป…', lambda: self.edit_glyph(), 'Ctrl+E', 'pen-tool',
                                            'แก้รูปไอคอนที่เลือก (ดับเบิลคลิกไอคอนก็ได้)')
         self.act_new_icon = self._action('วาดไอคอนใหม่…', self.new_icon, 'Ctrl+Shift+N', 'shapes')
-        self.act_pixel_new = self._action('วาดแบบพิกเซล (ทดลอง)…', lambda: self.pixel_icon(new=True), 'Ctrl+Shift+P',
-                                          'grid-3x3', 'วาดไอคอนใหม่เป็นช่อง ๆ แบบภาพพิกเซล แล้วแปลงเป็นเส้นให้เอง (ทดลอง)')
-        self.act_pixel_edit = self._action('แก้แบบพิกเซล (ทดลอง)…', lambda: self.pixel_icon(), 'Ctrl+Shift+E',
-                                           'grid-3x3', 'แก้ไอคอนที่เลือกเป็นช่อง ๆ แบบภาพพิกเซล (ทดลอง)')
+        self.act_pixel_new = self._action('วาดแบบพิกเซล…', lambda: self.pixel_icon(new=True), 'Ctrl+Shift+P',
+                                          'grid-3x3', 'วาดไอคอนใหม่เป็นช่อง ๆ แบบภาพพิกเซล แล้วแปลงเป็นเส้นให้เอง')
+        self.act_pixel_edit = self._action('แก้แบบพิกเซล…', lambda: self.pixel_icon(), 'Ctrl+Shift+E',
+                                           'grid-3x3', 'แก้ไอคอนที่เลือกเป็นช่อง ๆ แบบภาพพิกเซล')
         self.act_compare = self._action('เปรียบเทียบรูป…', lambda: self.compare_icons(), 'Ctrl+Shift+C', 'git-compare',
                                         'เทียบขนาด ตำแหน่ง และการซ้อนทับของไอคอนสองรูป หรือทั้งชุดกับฟอนต์อื่น\n'
                                         '(เลือกไอคอนสองตัวก่อนเปิด = เทียบสองตัวนั้น)')
@@ -181,6 +181,7 @@ class MainWindow(QMainWindow):
                                        tip='ตรวจเทียบของเดิม แล้วเขียนฟอนต์ + แทนช่วงที่สร้างอัตโนมัติใน CSS ของโปรเจ็ค')
         self.act_settings = self._action('ตั้งค่าชุดไอคอน…', self.open_settings, 'Ctrl+,', 'settings-2')
         self.act_menu_entry = self._action('เพิ่มในเมนูโปรแกรม', self.install_menu_entry, icon='layout-grid')
+        self.act_menu_entry.setVisible(not desktop_entry.packaged())     # แพ็กเกจ .deb มีรายการในเมนูแล้ว
         self.act_ai_settings = self._action('ตั้งค่า AI (OpenRouter)…', self.ai_settings, icon='settings-2')
         self.act_ai_suggest = self._action('แนะนำชื่อและคำค้น…', self.ai_suggest, 'Ctrl+Shift+K', 'tags',
                                            'ให้ AI ดูภาพไอคอนที่เลือก แล้วเสนอคำค้นไทย/อังกฤษและชื่อเรียกแทน')
@@ -264,7 +265,7 @@ class MainWindow(QMainWindow):
         row.addSpacing(8)
         names = QVBoxLayout()
         names.setSpacing(0)
-        self.title_label = styled(QLabel('Vector Font'), role='title')
+        self.title_label = styled(QLabel('Kanok'), role='title')
         self.subtitle_label = styled(QLabel(), role='caption')
         names.addWidget(self.title_label)
         names.addWidget(self.subtitle_label)
@@ -407,7 +408,7 @@ class MainWindow(QMainWindow):
         logo = QLabel()
         logo.setPixmap(QIcon(str(APP_ICON_FILE)).pixmap(QSize(72, 72), self.devicePixelRatioF()))
         column.addWidget(logo)
-        column.addWidget(styled(QLabel('Vector Font'), role='h1'))
+        column.addWidget(styled(QLabel('Kanok'), role='h1'))
         intro = styled(QLabel('สร้างและแก้ไขฟอนต์ไอคอน — เปิดชุดไอคอน (selection.json) หรือเริ่มชุดใหม่ '
                               'แล้วลาก SVG หรือฟอนต์มาวางเพื่อนำเข้า'), role='muted')
         intro.setWordWrap(True)
@@ -417,9 +418,6 @@ class MainWindow(QMainWindow):
         cards.setSpacing(12)
         options = [('folder-open', 'เปิดชุดไอคอน', 'selection.json ที่มีอยู่', self.open_dialog),
                    ('file-plus-2', 'สร้างชุดใหม่', 'เริ่มจากชุดว่าง', self.new_project)]
-        if NOWJS_SELECTION.is_file():
-            options.append(('layout-grid', 'icomoon ของ Now.js', 'adminframework/Now/css',
-                            lambda: self.open_file(NOWJS_SELECTION)))
         for icon_name, title, sub, slot in options:
             card = styled(QPushButton(f'  {title}\n  {sub}'), card=True)
             theme.bind(card, icon_name, 'accent')
@@ -489,14 +487,14 @@ class MainWindow(QMainWindow):
         for mode, chip in self.filter_chips.items():
             chip.setEnabled(usage is not None or mode == 'all')
         if not has:
-            self.setWindowTitle('Vector Font')
-            self.title_label.setText('Vector Font')
+            self.setWindowTitle('Kanok')
+            self.title_label.setText('Kanok')
             self.subtitle_label.setText('สร้างและแก้ไขฟอนต์ไอคอน')
             self.status_info.setText('')
             return
         path = self.project.path
         shown = str(path).replace(str(Path.home()), '~') if path else 'ชุดใหม่ ยังไม่บันทึก'
-        self.setWindowTitle(f'{"● " if self.modified else ""}{self.project.family} — Vector Font')
+        self.setWindowTitle(f'{"● " if self.modified else ""}{self.project.family} — Kanok')
         self.title_label.setText(self.project.family + ('  ●' if self.modified else ''))
         self.title_label.setToolTip('ยังไม่บันทึก' if self.modified else '')
         self.subtitle_label.setText(shown)
@@ -793,7 +791,7 @@ class MainWindow(QMainWindow):
                                   tags=[name], source='วาดในโปรแกรม')])
 
     def pixel_icon(self, code: int | None = None, new: bool = False):
-        """ตัววาดแบบพิกเซล (ทดลอง) — new = วาดไอคอนใหม่ ไม่งั้นแก้ไอคอน code (หรือที่เลือกอยู่)"""
+        """ตัววาดแบบพิกเซล — new = วาดไอคอนใหม่ ไม่งั้นแก้ไอคอน code (หรือที่เลือกอยู่)"""
         if self.project is None:
             return
         from .pixel_editor import PixelEditor
@@ -1327,17 +1325,16 @@ class MainWindow(QMainWindow):
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(hit.path)))
 
     def install_menu_entry(self):
-        from .desktop_entry import install
         try:
-            path = install()
+            path = desktop_entry.install()
         except OSError as e:
             msg.error(self, 'เพิ่มในเมนูไม่ได้', str(e))
             return
         msg.info(self, 'เพิ่มในเมนูโปรแกรม', f'เพิ่มแล้ว: {path}')
 
     def about(self):
-        msg.info(self, 'Vector Font',
-                 f'Vector Font {__version__}\nสร้างและแก้ไขฟอนต์ไอคอน\n\n'
+        msg.info(self, 'Kanok',
+                 f'Kanok {__version__}\nสร้างและแก้ไขฟอนต์ไอคอน\n\n'
                  'ต้นฉบับ: selection.json (IcoMoon) · ผลลัพธ์: WOFF2 + TTF + CSS\n'
                  'ฟอนต์ Sarabun/Kanit (SIL OFL) · ไอคอน Lucide (ISC)')
 
@@ -1350,16 +1347,19 @@ class MainWindow(QMainWindow):
         event.accept()
 
 
-def main() -> int:
+def main(files: list[str] | None = None) -> int:
+    """files = ไฟล์ที่จะเปิด (ใช้ตัวแรก) — None อ่านจากบรรทัดคำสั่ง (python -m kanok.gui [selection.json])"""
+    files = sys.argv[1:] if files is None else files
+    paths.migrate()                                  # ค่าตั้ง/ข้อมูลจากชื่อเดิม (vector-font) ย้ายครั้งแรกที่เปิด
+    os.environ.setdefault('RESOURCE_NAME', APP_ID)   # WM_CLASS = kanok ตรงกับ StartupWMClass ใน .desktop
     app = QApplication(sys.argv)
     app.setApplicationName(APP_ID)
-    app.setDesktopFileName(APP_ID)
+    app.setDesktopFileName(paths.DESKTOP_ID)         # app_id บน Wayland = ชื่อไฟล์ .desktop
     theme.load_fonts()
     theme.apply(app, QSettings(APP_ID, 'gui').value('theme', 'system'))
-    app.setWindowIcon(QIcon.fromTheme(APP_ID, QIcon(str(APP_ICON_FILE))))
+    app.setWindowIcon(QIcon.fromTheme(paths.DESKTOP_ID, QIcon(str(APP_ICON_FILE))))
     win = MainWindow()
-    args = app.arguments()[1:]
-    target = Path(args[0]) if args else Path(win.qs.value('last') or '')
+    target = Path(files[0]) if files else Path(win.qs.value('last') or '')
     if str(target) not in ('', '.') and target.is_file():
         win.open_file(target)
     win.show()

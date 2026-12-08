@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from vector_font import build, css, deploy
-from vector_font.project import IconData, Project
+from kanok import build, css, deploy
+from kanok.project import IconData, Project
 
 SQUARE = 'M0 0h1024v1024H0z'
 HAND = '.icon-bold:before { content: "B"; font-weight: bold; }\n'
@@ -27,10 +27,10 @@ class BlockTest(unittest.TestCase):
     def test_replace_keeps_hand_written(self):
         p = project()
         text = css.replace_block(css_with_block(p, '.old {}\n'), p, 'v1')
-        self.assertTrue(text.startswith("@import url('fonts/x.css');\n/* BEGIN vector-font demo */\n@font-face"))
+        self.assertTrue(text.startswith("@import url('fonts/x.css');\n/* BEGIN kanok demo */\n@font-face"))
         self.assertIn(".icon-box:before {\n  content: \"\\e900\";", text)
         self.assertNotIn('.old', text)
-        self.assertTrue(text.endswith('/* END vector-font demo */\n' + HAND))
+        self.assertTrue(text.endswith('/* END kanok demo */\n' + HAND))
         self.assertEqual(css.replace_block(text, p, 'v1'), text)          # แทนซ้ำได้ผลเดิม
 
     def test_markers_required_once(self):
@@ -39,6 +39,14 @@ class BlockTest(unittest.TestCase):
             css.replace_block(HAND, p, 'v1')
         with self.assertRaises(ValueError):
             css.replace_block(css_with_block(p) + css_with_block(p), p, 'v1')
+
+    def test_legacy_markers_upgraded(self):
+        p = project()            # ไฟล์ที่ deploy ด้วยชื่อเดิมของโปรแกรม (vector-font) แทนได้ และได้ตัวกั้นชื่อใหม่
+        begin, end = css.markers(p, 'vector-font')
+        text = css.replace_block(f'{begin}\n.old {{}}\n{end}\n{HAND}', p, 'v1')
+        self.assertTrue(text.startswith('/* BEGIN kanok demo */\n@font-face'))
+        self.assertNotIn('vector-font', text)
+        self.assertTrue(text.endswith('/* END kanok demo */\n' + HAND))
 
 
 class DeployTest(unittest.TestCase):

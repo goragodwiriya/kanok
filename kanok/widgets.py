@@ -319,7 +319,7 @@ class DetailsPanel(QWidget):
         self.pixel_button = QToolButton()
         theme.bind(self.pixel_button, 'grid-3x3')
         self.pixel_button.setIconSize(QSize(20, 20))
-        self.pixel_button.setToolTip('แก้แบบพิกเซล (ทดลอง) — วาดเป็นช่อง ๆ แล้วแปลงเป็นเส้นให้เอง')
+        self.pixel_button.setToolTip('แก้แบบพิกเซล — วาดเป็นช่อง ๆ แล้วแปลงเป็นเส้นให้เอง')
         self.pixel_button.clicked.connect(lambda: self.icon and self.pixel_requested.emit(self.icon.code))
         samples.addWidget(self.pixel_button, 0, Qt.AlignmentFlag.AlignBottom)
         samples.addWidget(self.edit_button, 0, Qt.AlignmentFlag.AlignBottom)

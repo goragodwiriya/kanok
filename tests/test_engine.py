@@ -1,7 +1,7 @@
 """ทดสอบ engine — รัน: python3 -m unittest discover -s tests -t .
 
-ชุด round-trip ใช้ icomoon ของ Now.js (adminframework) เป็นตัวเทียบ ถ้าไม่มีไฟล์จะข้าม
-เปลี่ยนที่อยู่ได้ด้วยตัวแปร VECTOR_FONT_NOWJS_CSS
+ชุด round-trip ใช้ฟอนต์ icomoon ของ Now.js เป็นตัวเทียบ — ชี้โฟลเดอร์ Now/css ด้วยตัวแปร KANOK_NOWJS_CSS
+(ต้องมี selection.json, fonts.css และ fonts/icomoon.ttf) ไม่ตั้งตัวแปรนี้ชุดนั้นจะข้าม
 """
 from __future__ import annotations
 
@@ -16,11 +16,11 @@ from pathlib import Path
 
 from fontTools.ttLib import TTFont
 
-from vector_font import build, css
-from vector_font.project import Project
-from vector_font.verify import verify
+from kanok import build, css
+from kanok.project import Project
+from kanok.verify import verify
 
-NOWJS_CSS = Path(os.environ.get('VECTOR_FONT_NOWJS_CSS', '/mnt/Server/htdocs/now.js/adminframework/Now/css'))
+NOWJS_CSS = Path(os.environ.get('KANOK_NOWJS_CSS') or '/nonexistent')
 HAS_NOWJS = (NOWJS_CSS / 'selection.json').is_file() and (NOWJS_CSS / 'fonts' / 'icomoon.ttf').is_file()
 
 SQUARE = 'M0 0h1024v1024h-1024z'

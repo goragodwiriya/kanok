@@ -6,7 +6,6 @@
 """
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,8 +14,10 @@ from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QIcon, 
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication, QMenu
 
+from . import paths
+
 ASSETS = Path(__file__).resolve().parent.parent / 'assets'
-CACHE = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'vector-font' / 'theme'
+CACHE = paths.cache_dir() / 'theme'
 MODES = ('system', 'light', 'dark')
 BODY_FONT, HEAD_FONT = 'Sarabun', 'Kanit'
 BODY_SIZE = 10.5

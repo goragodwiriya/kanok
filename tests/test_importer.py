@@ -9,14 +9,14 @@ from pathlib import Path
 
 from fontTools.ttLib import TTFont
 
-from vector_font import build, preview
-from vector_font.project import FIRST_CODE, Project
+from kanok import build, preview
+from kanok.project import FIRST_CODE, Project
 
 try:
     import pathops
     from fontTools.svgLib.path import parse_path
 
-    from vector_font import importer
+    from kanok import importer
 except ImportError:     # python ของระบบที่ไม่มี picosvg
     importer = None
 
@@ -177,7 +177,7 @@ class AddIconsTest(unittest.TestCase):
 class FontImportRoundTripTest(unittest.TestCase):
     def test_icomoon_font_round_trip(self):
         """นำเข้า icomoon.ttf ทั้งชุด แล้ว build ต้องได้ฟอนต์ที่รูปเหมือนเดิม"""
-        from vector_font.verify import verify
+        from kanok.verify import verify
         ref = NOWJS_CSS / 'fonts' / 'icomoon.ttf'
         p = Project.new('icomoon')
         result = importer.import_sources([ref])

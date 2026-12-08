@@ -1,17 +1,18 @@
-"""คำสั่ง vector-font
+"""คำสั่ง kanok
 
-  vector-font info    <selection.json>
-  vector-font new     <selection.json> --family <ชื่อ> [--prefix icon-]
-  vector-font add     <selection.json> <แหล่ง...> -o <selection.json> [--keep-codes] [--names-css x.css]
-  vector-font preview <selection.json> [-o preview.html]
-  vector-font build   <selection.json> [-o output] [--font-url fonts/]
-  vector-font verify  <selection.json> --ref-font <ttf> [--ref-css fonts.css] [--uses-css x.css ...] [-o output]
-  vector-font deploy  <selection.json> --css <fonts.css> [--fonts-dir dir] [--uses-css x.css ...] [--yes]
-  vector-font export  <selection.json> -o <โฟลเดอร์> [--svg] [--png 32 --png 64] [--ico 16 --ico 32] [--icon ชื่อ ...]
+  kanok [selection.json]       เปิดหน้าต่างโปรแกรม (เหมือน kanok gui)
+  kanok info    <selection.json>
+  kanok new     <selection.json> --family <ชื่อ> [--prefix icon-]
+  kanok add     <selection.json> <แหล่ง...> -o <selection.json> [--keep-codes] [--names-css x.css]
+  kanok preview <selection.json> [-o preview.html]
+  kanok build   <selection.json> [-o output] [--font-url fonts/]
+  kanok verify  <selection.json> --ref-font <ttf> [--ref-css fonts.css] [--uses-css x.css ...] [-o output]
+  kanok deploy  <selection.json> --css <fonts.css> [--fonts-dir dir] [--uses-css x.css ...] [--yes]
+  kanok export  <selection.json> -o <โฟลเดอร์> [--svg] [--png 32 --png 64] [--ico 16 --ico 32] [--icon ชื่อ ...]
 
 build เขียนผลลงโฟลเดอร์ output เท่านั้น ไม่แตะโปรเจ็คที่ใช้ฟอนต์
 add เขียนผลลงไฟล์ที่ระบุใน -o เสมอ (ไม่เขียนทับต้นฉบับโดยไม่ตั้งใจ — จะเขียนทับให้ใส่ -o เป็นไฟล์เดิม)
-การนำไปใช้จริง (คัดลอกเข้า adminframework + sync) เป็นขั้นตอนแยกที่ต้องสั่งเอง
+การนำไปใช้กับโปรเจ็ค (deploy) เป็นขั้นตอนแยกที่ต้องสั่งเอง และแสดงสิ่งที่จะเปลี่ยนก่อนเขียนเสมอ
 """
 from __future__ import annotations
 
@@ -156,11 +157,27 @@ def cmd_export(args) -> int:
     return 0
 
 
+def cmd_gui(args) -> int:
+    try:
+        from .gui import main as gui_main
+    except ImportError as e:
+        print(f'เปิดหน้าต่างไม่ได้ ({e}) — ต้องมี PySide6 (ติดตั้งด้วย ./install.sh)', file=sys.stderr)
+        return 1
+    return gui_main([args.selection] if args.selection else [])
+
+
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog='vector-font',
-                                 description='สร้างและตรวจฟอนต์ไอคอนจาก selection.json ของ IcoMoon')
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if not argv or (len(argv) == 1 and argv[0].endswith('.json')):
+        argv = ['gui', *argv]                       # kanok / kanok selection.json = เปิดหน้าต่าง
+    ap = argparse.ArgumentParser(prog='kanok',
+                                 description='Kanok — วาด นำเข้า และสร้างฟอนต์ไอคอน (selection.json → WOFF2 + TTF + CSS)')
     ap.add_argument('--version', action='version', version=__version__)
     sub = ap.add_subparsers(dest='cmd', required=True)
+
+    p = sub.add_parser('gui', help='เปิดหน้าต่างโปรแกรม')
+    p.add_argument('selection', nargs='?', help='ชุดไอคอนที่จะเปิด')
+    p.set_defaults(func=cmd_gui)
 
     p = sub.add_parser('info', help='สรุปข้อมูลและปัญหาของต้นฉบับ')
     p.add_argument('selection')
@@ -211,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser('deploy', help='นำฟอนต์ไปใช้กับโปรเจ็ค: ตรวจเทียบของเดิม แล้วเขียนฟอนต์ + แทนช่วง BEGIN/END ใน CSS')
     p.add_argument('selection')
-    p.add_argument('--css', required=True, help='CSS ของโปรเจ็คที่มีช่วง /* BEGIN vector-font <ชื่อ> */ … /* END … */')
+    p.add_argument('--css', required=True, help='CSS ของโปรเจ็คที่มีช่วง /* BEGIN kanok <ชื่อ> */ … /* END … */')
     p.add_argument('--fonts-dir', help='โฟลเดอร์ฟอนต์ (ค่าเริ่มต้น: fonts/ ข้าง CSS)')
     p.add_argument('--font-url', default='fonts/')
     p.add_argument('--uses-css', action='append', default=[], help='CSS อื่นที่อ้าง codepoint ตรง ๆ (ใส่ได้หลายครั้ง)')

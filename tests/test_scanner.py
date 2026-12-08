@@ -6,8 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from vector_font import scanner
-from vector_font.project import FIRST_CODE, META_KEY, Project
+from kanok import scanner
+from kanok.project import FIRST_CODE, META_KEY, Project
 
 
 class ScannerTest(unittest.TestCase):

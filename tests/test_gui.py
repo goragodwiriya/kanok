@@ -18,7 +18,7 @@ try:
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication
 
-    from vector_font import gui
+    from kanok import gui
 except ImportError:
     gui = None
 

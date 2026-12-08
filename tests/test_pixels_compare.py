@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import unittest
 
-from vector_font import pixels
-from vector_font.project import PATH_DATA, IconData, Project
+from kanok import pixels
+from kanok.project import PATH_DATA, IconData, Project
 
 from tests.test_engine import HAS_NOWJS, NOWJS_CSS
 from tests.test_glyph import area
@@ -13,7 +13,7 @@ try:
     import pathops  # noqa: F401
     import PySide6  # noqa: F401
 
-    from vector_font import compare
+    from kanok import compare
 except ImportError:
     compare = None
 

@@ -1,7 +1,10 @@
-# Vector Font
+# Kanok
 
-โปรแกรมสร้างและแก้ไขฟอนต์ไอคอน (Linux desktop) — ตัวแรกที่รองรับคือ icomoon ของ Now.js
-<br><a href="README.md">English</a>
+โปรแกรมทำฟอนต์ไอคอนบน Linux desktop — วาดไอคอนเป็นช่องพิกเซลแล้วได้เส้นโค้งเรียบ นำเข้า SVG และฟอนต์ที่มีอยู่
+แก้รูป เปรียบเทียบสองชุด แล้วสร้าง WOFF2 + TTF + CSS พร้อมใช้บนเว็บ
+<br>เว็บไซต์: <https://goragodwiriya.github.io/kanok/> · <a href="README.md">English</a>
+
+![Kanok](docs/img/main-light.png)
 
 ## หลักการ
 
@@ -13,27 +16,46 @@
   ชื่อเรียกแทนเขียนคั่นด้วย `,` ในชื่อไอคอน (`contact, email`) แบบเดียวกับ IcoMoon
 - **codepoint เดิมห้ามเปลี่ยน** ไอคอนใหม่ต่อท้าย และไม่เอา codepoint ที่ลบแล้วกลับมาใช้
 - **build ซ้ำได้ไฟล์เดิมทุกไบต์** ค่า cache-bust ใน CSS (`?xxxxxxxx`) เปลี่ยนเฉพาะเมื่อฟอนต์เปลี่ยน
-- **build เขียนลงโฟลเดอร์ output เท่านั้น** การนำไปใช้จริง (คัดลอกเข้า adminframework แล้ว
-  `php install/cli-framework-sync.php --apply`) เป็นขั้นตอนแยก เพราะ sftp watcher อัปโหลดขึ้นเว็บจริงทันที
+- **build เขียนลงโฟลเดอร์ output เท่านั้น** การนำไปใช้กับโปรเจ็ค (`kanok deploy`) เป็นขั้นตอนแยก
+  ที่แสดงสิ่งที่จะเปลี่ยนก่อนเขียนเสมอ — เผื่อโฟลเดอร์ของโปรเจ็คเชื่อมกับเว็บจริง
 
 ## ติดตั้ง
 
+**แพ็กเกจ .deb** (Ubuntu 22.04+, Debian 12+, Linux Mint 21+ · amd64) — ดาวน์โหลดจาก
+[Releases](https://github.com/goragodwiriya/kanok/releases/latest) แล้ว
+
 ```bash
-./install.sh    # venv ที่ ~/.local/share/vector-font/venv (ใช้ uv ถ้ามี) + เมนูโปรแกรม — รันซ้ำได้
+sudo apt install ./kanok_1.0.0_amd64.deb
 ```
 
-ต้องการ Python 3.10+ และ libxcb-cursor0 (Qt บน X11) · `bin/vector-font` ใช้ venv นั้นถ้ามี
-ไม่มีก็ใช้ python3 ของระบบ (คำสั่ง `add` และหน้าจอต้องใช้ venv) · ลบเมนูได้ที่
-`~/.local/share/applications/vector-font.desktop`
+แพ็กเกจรวม Python และ Qt ไว้ในตัวที่ `/usr/lib/kanok` ไม่ยุ่งกับ Python ของระบบ · เปิดจากเมนู "Kanok" หรือคำสั่ง `kanok`
+· ถอนด้วย `sudo apt remove kanok`
+
+**จาก source** (ไม่ต้องใช้ sudo)
+
+```bash
+git clone https://github.com/goragodwiriya/kanok.git && cd kanok
+./install.sh    # venv ที่ ~/.local/share/kanok/venv (ใช้ uv ถ้ามี) + เมนูโปรแกรม — รันซ้ำได้
+```
+
+ต้องการ Python 3.10+ และ libxcb-cursor0 (Qt บน X11) · `bin/kanok` ใช้ venv นั้นถ้ามี
+ไม่มีก็ใช้ python3 ของระบบ (คำสั่ง `add` และหน้าจอต้องใช้ venv) · เมนูอยู่ที่
+`~/.local/share/applications/io.github.goragodwiriya.kanok.desktop`
+
+**สร้างแพ็กเกจเอง**: `python3 packaging/build_deb.py` → `dist/kanok_<รุ่น>_amd64.deb` (ต้องมี uv, dpkg-deb, binutils)
+ใช้ CPython แบบ standalone กับไลบรารีรุ่นที่ทดสอบแล้วใน `packaging/requirements.lock`
+
+**ชื่อเดิม Vector Font**: เปิดครั้งแรกจะย้ายค่าตั้ง (`~/.config/vector-font` รวม API key) และข้อมูลมาที่ `kanok` ให้เอง
+· `install.sh` ย้าย venv เดิมมาใช้ต่อ · CSS ที่มีตัวกั้น `/* BEGIN vector-font … */` ยัง deploy ได้ (เปลี่ยนเป็นตัวกั้นชื่อใหม่)
 
 ## หน้าจอโปรแกรม
 
-เปิดจากเมนู "Vector Font" หรือ `bin/vector-font-gui [selection.json]`
+เปิดจากเมนู "Kanok" หรือ `kanok [selection.json]` (จาก source: `bin/kanok`)
 
 - **หน้าตา**: ธีมสว่าง/มืด ตามระบบเป็นค่าเริ่มต้น (เปลี่ยนได้ที่เมนู ⋯ → ธีม และเปลี่ยนตามระบบทันที)
-  · ฟอนต์ Sarabun + Kanit ชุดเดียวกับเว็บ Now.js · ไอคอน Lucide · แถบหัวมีปุ่มหลัก (บันทึก, Build) เมนู AI และเมนู ⋯
+  · ฟอนต์ Sarabun + Kanit · ไอคอน Lucide · แถบหัวมีปุ่มหลัก (บันทึก, Build) เมนู AI และเมนู ⋯
   แทนแถบเมนูเดิม (คีย์ลัดใช้ได้ครบ) · กล่องข้อความและปุ่มเป็นภาษาไทย ปุ่มยืนยันการลบเป็นสีแดง
-- สี ระยะ และสไตล์ทั้งหมดอยู่ที่ `vector_font/theme.py` (ค่าสีของธีมสว่าง/มืด + stylesheet เดียว)
+- สี ระยะ และสไตล์ทั้งหมดอยู่ที่ `kanok/theme.py` (ค่าสีของธีมสว่าง/มืด + stylesheet เดียว)
 
 - **ตารางไอคอน** ค้นจากชื่อ แท็ก หรือ codepoint (`e967`, `\e967`) · เลือกหลายตัวได้
 - **แผงรายละเอียด** รูปใหญ่พร้อมกรอบ em และเส้นฐาน, ตัวอย่าง 16/24/32/48px, แก้ชื่อคลาส
@@ -46,13 +68,13 @@
     (`.icon-x:before`) และไม่นับหน้ารวมไอคอน (ไฟล์ที่อ้างเกิน 120 ชื่อ เช่น demo `Now/css/index.html`)
   - หาไม่เจอ: ชื่อที่ประกอบในโค้ด (`'icon-' + name`) และชื่อที่เก็บในฐานข้อมูล — ส่วนที่ประกอบครึ่งเดียว
     (`'icon-sex-' + x`) แสดงเป็น "อาจถูกใช้"
-- **Build** Ctrl+B ลงโฟลเดอร์ผลลัพธ์ (ค่าเริ่มต้น `~/.local/share/vector-font/output/<ชื่อ>`) ·
+- **Build** Ctrl+B ลงโฟลเดอร์ผลลัพธ์ (ค่าเริ่มต้น `~/.local/share/kanok/output/<ชื่อ>`) ·
   **ตรวจเทียบของเดิม** Ctrl+T · **preview ในเบราว์เซอร์** Ctrl+P
 - **แก้รูป** Ctrl+E / ดับเบิลคลิกไอคอน / ปุ่ม "แก้รูป…" · **วาดไอคอนใหม่** Ctrl+Shift+N ·
   **ทำสำเนา** Ctrl+D (ได้ codepoint ใหม่ ไว้แก้เป็นแบบอื่น) — ดูหัวข้อตัวแก้รูป
 - **ตั้งค่าชุดไอคอน** Ctrl+, — font-family, คำนำหน้าคลาส, โฟลเดอร์ผลลัพธ์, ฟอนต์/CSS ที่ใช้เทียบ, โฟลเดอร์ที่สแกน
-  ค่าเริ่มต้นเดาจากตำแหน่งไฟล์: selection.json ใน `Now/css` ใช้ `fonts/icomoon.ttf` + `fonts.css` เป็นตัวเทียบ
-  และสแกนทั้ง `/mnt/Server/htdocs/now.js`
+  ค่าเริ่มต้นเดาจากตำแหน่งไฟล์: ถ้ามี `fonts/<ชื่อ>.ttf` และ `fonts.css` ข้าง selection.json จะใช้เป็นตัวเทียบ
+  และสแกนโฟลเดอร์นั้น (ถ้าอยู่ใต้โฟลเดอร์ชื่อ `now.js` สแกนทั้งโฟลเดอร์นั้น)
 
 ### ตัวแก้รูป
 
@@ -86,8 +108,8 @@
   (เส้น → รูปทึบ, รวมเป็นสีเดียว) · เลือกแบบที่ชอบแล้ว "เพิ่มเป็นไอคอนใหม่" หรือ "เพิ่มแล้วแก้รูป"
   แหล่งที่มาบันทึกเป็น `AI (<โมเดล>): <คำอธิบาย>`
 - ผลของ AI เป็นร่างเสมอ ไม่ลงชุดไอคอนจนกว่าจะกดใช้ และย้อนกลับได้ · แสดงค่าใช้จ่ายโดยประมาณจาก `usage.cost`
-- **key** เก็บที่ `~/.config/vector-font/ai.json` สิทธิ์ 600 (โฟลเดอร์ 700) นอก htdocs ไม่อยู่ใน repo
-  และไม่ใช้ key ของ `Gcms\Ai` ในเว็บ · ส่งไปแค่ภาพ/path ไอคอนกับคำอธิบาย หัว attribution มีแค่ชื่อโปรแกรม
+- **key** เก็บที่ `~/.config/kanok/ai.json` สิทธิ์ 600 (โฟลเดอร์ 700) ไม่อยู่ใน repo
+  · ส่งไปแค่ภาพ/path ไอคอนกับคำอธิบาย หัว attribution มีแค่ชื่อโปรแกรม
 - **เลือกโมเดล** (ทดสอบจริง 2026-12-07 โจทย์ "shopping cart" และ "ถังขยะมีฝา"): `anthropic/claude-sonnet-5.5`
   วาดดีที่สุด (~$0.006–0.011 ต่อแบบ) · `claude-haiku-5.5` และ `deepseek-v4.1-flash` ถูกที่สุด (<$0.001) คุณภาพรองลงมา
   · รุ่น `:batch` ใช้ไม่ได้ (รายชื่อในโปรแกรมตัดออกแล้ว) · ปุ่ม "ทดสอบ" ในตั้งค่าส่งคำขอสั้น ๆ ดูว่าใช้ได้จริง
@@ -106,7 +128,9 @@ Ctrl+Shift+T หรือลากไฟล์ภาพไฟล์เดีย�
 ตัดขอบให้เต็มกรอบไอคอน (เว้นขอบ 64/1024 แบบไอคอนในชุด) — พื้นโปร่งใสถือเป็นขาว ·
 ใช้ vtracer (MIT/Apache-2.0) แล้วผ่านตัวนำเข้า SVG เดิม · ภาพถ่ายหรือภาพหลายสีจะได้แค่เงาขาวดำ
 
-### วาดแบบพิกเซล (ทดลอง)
+### วาดแบบพิกเซล
+
+![ตัววาดแบบพิกเซล](docs/img/pixel.png)
 
 Ctrl+Shift+P (วาดใหม่) หรือ Ctrl+Shift+E / ปุ่มตารางข้างปุ่ม "แก้รูป" (แก้ไอคอนที่เลือก) — วาดเป็นช่อง ๆ เหมือนภาพ bitmap
 แล้วโปรแกรมแปลงเป็นเส้นให้ ตัวแก้แบบเส้นยังอยู่ครบ และเปิดต่อได้ด้วยปุ่ม "แก้ต่อแบบเส้น"
@@ -147,21 +171,21 @@ Ctrl+Shift+C (เลือกไอคอนสองตัวก่อน = เ
 ## คำสั่ง
 
 ```bash
-N=/mnt/Server/htdocs/now.js/adminframework/Now/css
+N=path/to/css     # โฟลเดอร์ที่มี selection.json, fonts.css และ fonts/ ของโปรเจ็ค (จาก source ใช้ bin/kanok)
 
-bin/vector-font info    $N/selection.json
-bin/vector-font build   $N/selection.json -o output
-bin/vector-font verify  $N/selection.json --ref-font $N/fonts/icomoon.ttf \
+kanok info    $N/selection.json
+kanok build   $N/selection.json -o output
+kanok verify  $N/selection.json --ref-font $N/fonts/icons.ttf \
     --ref-css $N/fonts.css --uses-css $N/components.css --uses-css $N/reset.css -o output
 
 # ชุดใหม่ + นำเข้า
-bin/vector-font new     my.json --family my-icons --prefix mi-
-bin/vector-font add     my.json icons/ pack.zip logo.svg -o my.json --preview my.html
-bin/vector-font add     my.json glyphicons.ttf --names-css bootstrap.css --keep-codes -o my.json
-bin/vector-font preview my.json -o my.html
+kanok new     my.json --family my-icons --prefix mi-
+kanok add     my.json icons/ pack.zip logo.svg -o my.json --preview my.html
+kanok add     my.json glyphicons.ttf --names-css bootstrap.css --keep-codes -o my.json
+kanok preview my.json -o my.html
 
 # ส่งออกทีละไอคอน (ไม่ใส่ชนิด = SVG)
-bin/vector-font export  $N/selection.json -o pictures --svg --png 32 --png 64 --ico 16 --ico 32 \
+kanok export  $N/selection.json -o pictures --svg --png 32 --png 64 --ico 16 --ico 32 \
     --icon home --icon e967 [--color '#1c2230'] [--background '#fff'] [--crop] [--padding 5] [--names class]
 ```
 
@@ -187,30 +211,30 @@ bin/vector-font export  $N/selection.json -o pictures --svg --png 32 --png 64 --
 ### นำไปใช้กับโปรเจ็ค (deploy)
 
 ```bash
-bin/vector-font deploy <selection.json> --css <Now/css>/fonts.css [--uses-css x.css ...]          # ดูสิ่งที่จะเปลี่ยน
-bin/vector-font deploy <selection.json> --css <Now/css>/fonts.css [--uses-css x.css ...] --yes    # เขียนจริง
+kanok deploy  <selection.json> --css <css>/fonts.css [--uses-css x.css ...]          # ดูสิ่งที่จะเปลี่ยน
+kanok deploy  <selection.json> --css <css>/fonts.css [--uses-css x.css ...] --yes    # เขียนจริง
 ```
 
 หรือเมนู ⋯ → "นำไปใช้กับโปรเจ็ค…" (ใช้ CSS และโฟลเดอร์ฟอนต์จากค่าตั้งชุดไอคอน บันทึกชุดก่อน และขอยืนยัน)
 
 1. build แล้วตรวจเทียบกับ `<fonts>/<ชื่อ>.ttf` ที่โปรเจ็คใช้อยู่ — มี error ไม่เขียนอะไรเลย
    (ไอคอนที่แก้รูปด้วยตัวแก้รูป และ codepoint ใหม่ ไม่นับเป็น error)
-2. เขียน `<ชื่อ>.woff2` + `.ttf` และแทน **เฉพาะ** ช่วง `/* BEGIN vector-font <ชื่อ> */ … /* END … */` ใน CSS
+2. เขียน `<ชื่อ>.woff2` + `.ttf` และแทน **เฉพาะ** ช่วง `/* BEGIN kanok <ชื่อ> */ … /* END … */` ใน CSS
    — กฎนอกช่วงเป็นของที่เขียนมือ ไม่แตะ · CSS ต้องมีตัวกั้นนี้อย่างละหนึ่งครั้ง
 3. ไม่ลบ .eot .svg .woff รุ่นเก่า (CSS เก่าที่เบราว์เซอร์แคชไว้อาจยังเรียก) · รันซ้ำโดยไม่มีอะไรเปลี่ยน = ไม่เขียนไฟล์
 
-ย้าย icomoon ของ Now.js ครั้งแรก: `scripts/migrate_nowjs_icomoon.py <Now/css>` แล้ว deploy (ดูหัวไฟล์สคริปต์)
-— ชื่อเรียกแทน 9 ชื่อเข้า selection.json, fonts.css มีช่วง BEGIN/END ตามด้วยกฎที่เขียนมือ, `.icon-mention` เป็น "@"
-— ใช้ fonts.css ไฟล์เดิม (หน้าเว็บและ service worker โหลดไฟล์นี้พร้อม `?v=`) ไม่แยกไฟล์ใหม่ที่ไม่มีเลขเวอร์ชัน
+CSS ที่ยังไม่มีตัวกั้น: ครอบกฎ `.icon-*:before` ที่สร้างอัตโนมัติด้วย `/* BEGIN kanok <ชื่อ> */` … `/* END kanok <ชื่อ> */`
+เองครั้งแรก แล้วย้ายกฎที่เขียนมือ (สไตล์ร่วม ไอคอนตัวอักษร) ไว้นอกช่วง
 
 ## ทดสอบ
 
 ```bash
-~/.local/share/vector-font/venv/bin/python -m unittest discover -s tests -t .
+~/.local/share/kanok/venv/bin/python -m unittest discover -s tests -t .
 ```
 
-ชุด round-trip ใช้ icomoon ของ Now.js เป็นตัวเทียบ (ทั้ง build จาก selection.json และนำเข้าจาก icomoon.ttf)
-และให้ Chrome โหลด WOFF2 จริง (ผ่าน OTS ของเบราว์เซอร์) — ไม่มีไฟล์, Chrome หรือ picosvg จะข้ามชุดนั้น
+ชุด round-trip ใช้ฟอนต์ icomoon ของ Now.js เป็นตัวเทียบ (ทั้ง build จาก selection.json และนำเข้าจาก icomoon.ttf)
+ชี้โฟลเดอร์ `Now/css` ด้วย `KANOK_NOWJS_CSS=<path>` · ให้ Chrome โหลด WOFF2 จริง (ผ่าน OTS ของเบราว์เซอร์)
+— ไม่ตั้งตัวแปร ไม่มี Chrome หรือ picosvg จะข้ามชุดนั้น · ภาพหน้าจอในเว็บไซต์: `scripts/screenshots.py`
 
 ## สิ่งที่นำมาใช้
 
@@ -226,4 +250,9 @@ bin/vector-font deploy <selection.json> --css <Now/css>/fonts.css [--uses-css x.
 4. **Glyph Editor** — เสร็จ
 5. **AI ผ่าน OpenRouter: แนะนำชื่อ/คำค้น, สร้างจากข้อความ, สร้างภาพแล้วแปลงเป็นเส้น** — เสร็จ
 6. **แปลงภาพเป็นไอคอน (ไม่ใช้ AI)** — เสร็จ
-7. **เปรียบเทียบรูป (ทีละคู่ / ทั้งชุด) และวาดแบบพิกเซล (ทดลอง)** — เสร็จ
+7. **เปรียบเทียบรูป (ทีละคู่ / ทั้งชุด) และวาดแบบพิกเซล** — เสร็จ
+8. **ส่งออก SVG PNG ICO, แพ็กเกจ .deb และเว็บไซต์** — เสร็จ (1.0.0)
+
+## สัญญาอนุญาต
+
+MIT — ดู [LICENSE](LICENSE)

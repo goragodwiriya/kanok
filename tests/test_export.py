@@ -1,4 +1,4 @@
-"""ทดสอบการส่งออกไอคอนเป็น SVG PNG ICO (export.py, หน้าต่างส่งออก, คำสั่ง vector-font export)"""
+"""ทดสอบการส่งออกไอคอนเป็น SVG PNG ICO (export.py, หน้าต่างส่งออก, คำสั่ง kanok export)"""
 from __future__ import annotations
 
 import io
@@ -15,12 +15,12 @@ try:
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication, QDialog
 
-    from vector_font import export, gui
-    from vector_font.export_dialog import ExportDialog
+    from kanok import export, gui
+    from kanok.export_dialog import ExportDialog
 except ImportError:
     export = None
 
-from vector_font.project import IconData, Project
+from kanok.project import IconData, Project
 
 TMP = tempfile.TemporaryDirectory()
 SQ = 'M256 256L768 256L768 768L256 768Z'
@@ -84,7 +84,7 @@ class ExportTest(unittest.TestCase):
         self.assertTrue(all(f.stat().st_size > 0 for f in written))
 
     def test_cli(self):
-        from vector_font.__main__ import main
+        from kanok.__main__ import main
         src = Path(tempfile.mkdtemp(dir=TMP.name)) / 'selection.json'
         self.p.save(src)
         out = src.parent / 'out'

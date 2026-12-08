@@ -1,0 +1,62 @@
+.TH KANOK 1 "December 2026" "Kanok 1.0.0" "User Commands"
+.SH NAME
+kanok \- draw, import and build icon fonts
+.SH SYNOPSIS
+.B kanok
+.RI [ selection.json ]
+.br
+.B kanok
+.I command
+.RI [ options ]
+.SH DESCRIPTION
+.B kanok
+opens the Kanok window when run without a command, or with a single
+.I selection.json
+file. The icon set source is a selection.json file; fonts (TTF, WOFF2) and CSS are always
+built from it.
+.PP
+The commands below work without a window.
+.SH COMMANDS
+.TP
+.BI "gui " [selection.json]
+Open the window.
+.TP
+.BI "info " selection.json
+Summary and problems of an icon set.
+.TP
+.BI "new " "selection.json " "\-\-family " name
+Create an empty icon set.
+.TP
+.BI "add " "selection.json sources... " "\-o " out.json
+Import icons from SVG files, folders, ZIP packs, fonts or another selection.json.
+.TP
+.BI "preview " selection.json
+Write an HTML page showing every icon.
+.TP
+.BI "build " selection.json
+Build TTF, WOFF2 and CSS into an output folder.
+.TP
+.BI "verify " "selection.json " "\-\-ref\-font " font.ttf
+Build, then compare against the font in use.
+.TP
+.BI "deploy " "selection.json " "\-\-css " fonts.css
+Verify, write the fonts and replace only the generated block in the CSS
+(shows the plan; add \-\-yes to write).
+.TP
+.BI "export " "selection.json " "\-o " folder
+Export icons as SVG, PNG or ICO.
+.PP
+Run
+.B kanok
+.I command
+.B \-\-help
+for the options of each command.
+.SH FILES
+.TP
+.I ~/.config/kanok/
+Settings and the optional OpenRouter API key (ai.json, mode 600).
+.TP
+.I ~/.local/share/kanok/
+Build output and previews.
+.SH SEE ALSO
+https://goragodwiriya.github.io/kanok/

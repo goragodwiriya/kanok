@@ -5,7 +5,7 @@
   ผลเป็นร่างเสมอ — ผู้ใช้เลือก แก้ แล้วจึงเพิ่มเข้าชุด
 
 ความปลอดภัยและความเป็นส่วนตัว
-- API key เก็บที่ ~/.config/vector-font/ai.json สิทธิ์ 600 (โฟลเดอร์ 700) นอก htdocs และไม่อยู่ใน repo
+- API key เก็บที่ ~/.config/kanok/ai.json สิทธิ์ 600 (โฟลเดอร์ 700) นอก htdocs และไม่อยู่ใน repo
 - ส่งไปแค่ภาพ/path ของไอคอนกับข้อความคำสั่ง หัว attribution ใช้ชื่อโปรแกรมทั่วไป ไม่มีข้อมูลผู้ใช้
 - คำตอบของโมเดลเป็นข้อมูลภายนอก: ใช้เฉพาะ SVG ที่ผ่าน picosvg (ไม่อ่าน entity ภายนอก) และ JSON ที่ตรวจรูปแล้ว
 
@@ -24,9 +24,11 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Callable
 
+from . import paths
+
 API = 'https://openrouter.ai/api/v1'
-APP_TITLE = 'Vector Font'
-CONFIG_DIR = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'vector-font'
+APP_TITLE = 'Kanok'
+CONFIG_DIR = paths.config_dir()
 CONFIG_FILE = CONFIG_DIR / 'ai.json'
 BATCH = 12                  # ไอคอนต่อคำขอตอนแนะนำคำค้น
 MAX_EXAMPLE_PATH = 1800     # ตัวอย่างสไตล์ที่ path ยาวกว่านี้ไม่ส่ง (เปลือง token)

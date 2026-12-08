@@ -33,7 +33,7 @@ class ExportDialog(QDialog):
         self.setWindowTitle('ส่งออกเป็นภาพ')
         self.resize(860, 600)
         self.project, self.selected = project, selected
-        self.qs = qs or QSettings('vector-font', 'gui')
+        self.qs = qs or QSettings('kanok', 'gui')
         self.written: list[Path] = []
         self.folder = Path()
         self.job = None

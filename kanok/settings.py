@@ -7,16 +7,15 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from . import css
+from . import css, paths
 from .build import file_stem
 from .project import Project
 from .scanner import DEFAULT_SKIP_DIRS
 
-DATA_DIR = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'vector-font'
+DATA_DIR = paths.data_dir()
 
 
 @dataclass

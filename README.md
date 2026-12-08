@@ -1,7 +1,10 @@
-# Vector Font
+# Kanok
 
-An icon-font builder and editor for the Linux desktop. The first supported set is the Now.js icomoon font.
-<br><a href="README.th.md">ภาษาไทย</a>
+An icon font editor for the Linux desktop. Draw icons on a pixel grid and get smooth outlines, import SVG files and
+existing fonts, edit shapes, compare two sets, then build WOFF2 + TTF + CSS ready for the web.
+<br>Website: <https://goragodwiriya.github.io/kanok/en/> · <a href="README.th.md">ภาษาไทย</a>
+
+![Kanok](docs/img/main-light.png)
 
 ## Principles
 
@@ -14,28 +17,47 @@ An icon-font builder and editor for the Linux desktop. The first supported set i
   (`contact, email`), as in IcoMoon.
 - **Existing codepoints never change.** New icons are appended; deleted codepoints are not reused.
 - **Builds are reproducible byte for byte**, so the CSS cache-bust (`?xxxxxxxx`) changes only when the font does.
-- **A build writes to the output folder only.** Deploying (copying into adminframework and running
-  `php install/cli-framework-sync.php --apply`) is a separate step.
+- **A build writes to the output folder only.** Deploying into a project (`kanok deploy`) is a separate step that
+  always shows what will change before writing, in case the project folder is connected to a live site.
 
 ## Install
 
+**.deb package** (Ubuntu 22.04+, Debian 12+, Linux Mint 21+ · amd64): download it from
+[Releases](https://github.com/goragodwiriya/kanok/releases/latest), then
+
 ```bash
-./install.sh    # venv in ~/.local/share/vector-font/venv (uses uv when available) + menu entry; safe to re-run
+sudo apt install ./kanok_1.0.0_amd64.deb
 ```
 
-Requires Python 3.10+ and libxcb-cursor0 (Qt on X11). `bin/vector-font` uses that venv when present, otherwise the
+The package carries its own Python and Qt in `/usr/lib/kanok` and leaves the system Python alone. Open "Kanok" from the
+menu or run `kanok`; remove it with `sudo apt remove kanok`.
+
+**From source** (no sudo needed)
+
+```bash
+git clone https://github.com/goragodwiriya/kanok.git && cd kanok
+./install.sh    # venv in ~/.local/share/kanok/venv (uses uv when available) + menu entry; safe to re-run
+```
+
+Requires Python 3.10+ and libxcb-cursor0 (Qt on X11). `bin/kanok` uses that venv when present, otherwise the
 system python3 (the `add` command and the UI need the venv). The menu entry lives in
-`~/.local/share/applications/vector-font.desktop`.
+`~/.local/share/applications/io.github.goragodwiriya.kanok.desktop`.
+
+**Build the package yourself**: `python3 packaging/build_deb.py` → `dist/kanok_<version>_amd64.deb` (needs uv,
+dpkg-deb and binutils). It uses a standalone CPython and the tested versions in `packaging/requirements.lock`.
+
+**Formerly Vector Font**: the first start moves the settings (`~/.config/vector-font`, API key included) and data to
+`kanok`; `install.sh` reuses the old venv; CSS with `/* BEGIN vector-font … */` markers still deploys (and gets the new markers).
 
 ## Desktop app
 
-Open "Vector Font" from the menu, or run `bin/vector-font-gui [selection.json]`.
+Open "Kanok" from the menu, or run `kanok [selection.json]` (from source: `bin/kanok`).
 
 - **Look**: light/dark theme following the system by default (switch under ⋯ → Theme; follows system changes live),
-  Sarabun + Kanit fonts as on the Now.js web apps, Lucide icons. A header bar with the main actions (Save, Build), an
+  Sarabun + Kanit fonts, Lucide icons. A header bar with the main actions (Save, Build), an
   AI menu and a ⋯ menu replaces the old menu bar (all shortcuts still work). Message boxes and buttons are in Thai;
   destructive confirmations are red.
-- All colours, spacing and styles live in `vector_font/theme.py` (light/dark tokens and one stylesheet).
+- All colours, spacing and styles live in `kanok/theme.py` (light/dark tokens and one stylesheet).
 
 - **Icon grid**: search by name, tag or codepoint (`e967`, `\e967`); multiple selection.
 - **Details panel**: large glyph with em box and baseline, 16/24/32/48px samples, editable class names (first =
@@ -51,13 +73,13 @@ Open "Vector Font" from the menu, or run `bin/vector-font-gui [selection.json]`.
     demo `Now/css/index.html`) are not counted.
   - Not found: names built in code (`'icon-' + name`) and names stored in a database. Half-built names
     (`'icon-sex-' + x`) are shown as "may be used".
-- **Build** (Ctrl+B) into the output folder (default `~/.local/share/vector-font/output/<name>`), **verify against
+- **Build** (Ctrl+B) into the output folder (default `~/.local/share/kanok/output/<name>`), **verify against
   the existing font** (Ctrl+T), **preview in a browser** (Ctrl+P).
 - **Edit glyph** (Ctrl+E, double-click an icon, or the "แก้รูป…" button), **draw a new icon** (Ctrl+Shift+N),
   **duplicate** (Ctrl+D; gets a new codepoint, for making variants). See the glyph editor below.
 - **Icon set settings** (Ctrl+,): font-family, class prefix, output folder, reference font/CSS, scan folders. Defaults
-  come from the file location: a selection.json in `Now/css` is verified against `fonts/icomoon.ttf` + `fonts.css`
-  and scans all of `/mnt/Server/htdocs/now.js`.
+  come from the file location: `fonts/<name>.ttf` and `fonts.css` next to selection.json become the reference, and that
+  folder is scanned (the whole folder when it sits under a folder named `now.js`).
 
 ### Glyph editor
 
@@ -93,9 +115,8 @@ tokens and image-capable models are shown). Everything else works without it.
   The source is recorded as `AI (<model>): <description>`.
 - AI results are always drafts: nothing enters the set until you apply it, and it can be undone. The estimated
   cost comes from `usage.cost`.
-- The **key** is stored in `~/.config/vector-font/ai.json` with mode 600 (folder 700), outside htdocs and the repo,
-  separate from the web apps' `Gcms\Ai` key. Only icon pictures/paths and your description are sent; the
-  attribution header carries only the program name.
+- The **key** is stored in `~/.config/kanok/ai.json` with mode 600 (folder 700), outside the repo. Only icon
+  pictures/paths and your description are sent; the attribution header carries only the program name.
 - **Choosing a model** (tested for real on 2026-12-07 with "shopping cart" and "ถังขยะมีฝา"): `anthropic/claude-sonnet-5.5`
   draws best (~$0.006–0.011 per draft); `claude-haiku-5.5` and `deepseek-v4.1-flash` are cheapest (<$0.001) with lower
   quality. `:batch` variants cannot be used (the in-app list leaves them out). "ทดสอบ" (test) in the settings sends a tiny
@@ -116,7 +137,9 @@ result at once: black/white threshold (automatic Otsu or a slider), invert (auto
 detail (smooth/normal/fine), crop to fill the icon box (64/1024 margin like the set). Transparency counts as white.
 Uses vtracer (MIT/Apache-2.0), then the same SVG importer. Photos and multi-colour pictures give only a black/white silhouette.
 
-### Pixel drawing (experimental)
+### Pixel drawing
+
+![Pixel editor](docs/img/pixel.png)
 
 Ctrl+Shift+P (new icon) or Ctrl+Shift+E / the grid button next to "Edit" (selected icon). Draw in cells like a bitmap and
 the program turns it into outlines. The vector editor stays as it is, and "Continue as outlines" opens it afterwards.
@@ -161,21 +184,21 @@ Ctrl+Shift+C (select two icons first to compare those). Answers: same size? same
 ## Commands
 
 ```bash
-N=/mnt/Server/htdocs/now.js/adminframework/Now/css
+N=path/to/css     # the project folder holding selection.json, fonts.css and fonts/ (from source: bin/kanok)
 
-bin/vector-font info    $N/selection.json
-bin/vector-font build   $N/selection.json -o output
-bin/vector-font verify  $N/selection.json --ref-font $N/fonts/icomoon.ttf \
+kanok info    $N/selection.json
+kanok build   $N/selection.json -o output
+kanok verify  $N/selection.json --ref-font $N/fonts/icons.ttf \
     --ref-css $N/fonts.css --uses-css $N/components.css --uses-css $N/reset.css -o output
 
 # new set + import
-bin/vector-font new     my.json --family my-icons --prefix mi-
-bin/vector-font add     my.json icons/ pack.zip logo.svg -o my.json --preview my.html
-bin/vector-font add     my.json glyphicons.ttf --names-css bootstrap.css --keep-codes -o my.json
-bin/vector-font preview my.json -o my.html
+kanok new     my.json --family my-icons --prefix mi-
+kanok add     my.json icons/ pack.zip logo.svg -o my.json --preview my.html
+kanok add     my.json glyphicons.ttf --names-css bootstrap.css --keep-codes -o my.json
+kanok preview my.json -o my.html
 
 # export icon by icon (no type given = SVG)
-bin/vector-font export  $N/selection.json -o pictures --svg --png 32 --png 64 --ico 16 --ico 32 \
+kanok export  $N/selection.json -o pictures --svg --png 32 --png 64 --ico 16 --ico 32 \
     --icon home --icon e967 [--color '#1c2230'] [--background '#fff'] [--crop] [--padding 5] [--names class]
 ```
 
@@ -202,8 +225,8 @@ and other CSS files that reference codepoints directly still resolve. Any error 
 ### Deploying to a project
 
 ```bash
-bin/vector-font deploy <selection.json> --css <Now/css>/fonts.css [--uses-css x.css ...]          # show what would change
-bin/vector-font deploy <selection.json> --css <Now/css>/fonts.css [--uses-css x.css ...] --yes    # write
+kanok deploy  <selection.json> --css <css>/fonts.css [--uses-css x.css ...]          # show what would change
+kanok deploy  <selection.json> --css <css>/fonts.css [--uses-css x.css ...] --yes    # write
 ```
 
 Or ⋯ → "นำไปใช้กับโปรเจ็ค…" (deploy to project), which takes the CSS and font folder from the set's settings, saves the
@@ -211,23 +234,22 @@ set first and asks for confirmation.
 
 1. Build, then verify against the project's current `<fonts>/<name>.ttf`; any error writes nothing (glyphs changed
    with the glyph editor and new codepoints are not errors).
-2. Write `<name>.woff2` + `.ttf` and replace **only** the `/* BEGIN vector-font <name> */ … /* END … */` block in the CSS;
+2. Write `<name>.woff2` + `.ttf` and replace **only** the `/* BEGIN kanok <name> */ … /* END … */` block in the CSS;
    rules outside it are hand-written and untouched. The CSS must contain each marker exactly once.
 3. Old .eot/.svg/.woff files are kept (cached old CSS may still request them). A run with nothing to change writes nothing.
 
-First migration of the Now.js icomoon: `scripts/migrate_nowjs_icomoon.py <Now/css>`, then deploy (see the script header):
-9 aliases move into selection.json, fonts.css gets the BEGIN/END block followed by the hand-written rules, `.icon-mention`
-becomes "@". It keeps fonts.css (pages and the service worker load it with `?v=`) instead of adding an unversioned file.
+A CSS file without markers: wrap the generated `.icon-*:before` rules in `/* BEGIN kanok <name> */` …
+`/* END kanok <name> */` once by hand, and keep hand-written rules (shared styles, letter icons) outside the block.
 
 ## Tests
 
 ```bash
-~/.local/share/vector-font/venv/bin/python -m unittest discover -s tests -t .
+~/.local/share/kanok/venv/bin/python -m unittest discover -s tests -t .
 ```
 
 The round-trip suites compare against the Now.js icomoon font (built from selection.json, and imported back from
-icomoon.ttf) and have Chrome load the WOFF2 (through the browser's OTS check). They are skipped when those files,
-Chrome or picosvg are missing.
+icomoon.ttf): point `KANOK_NOWJS_CSS=<path>` at its `Now/css` folder. Chrome loads the WOFF2 (through the browser's
+OTS check). Without the variable, Chrome or picosvg those suites are skipped. Website screenshots: `scripts/screenshots.py`.
 
 ## Third-party assets
 
@@ -243,4 +265,9 @@ Chrome or picosvg are missing.
 4. **Glyph editor** (done)
 5. **AI through OpenRouter: names/keywords, text-to-icon, image-to-outlines** (done)
 6. **Trace images to icons, no AI** (done)
-7. **Shape comparison (pair / whole set) and pixel drawing (experimental)** (done)
+7. **Shape comparison (pair / whole set) and pixel drawing** (done)
+8. **SVG/PNG/ICO export, .deb package and website** (done, 1.0.0)
+
+## License
+
+MIT — see [LICENSE](LICENSE)

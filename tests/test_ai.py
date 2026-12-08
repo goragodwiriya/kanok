@@ -18,7 +18,7 @@ from unittest import mock
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from vector_font import ai
+from kanok import ai
 
 try:
     import picosvg  # noqa: F401
@@ -30,8 +30,8 @@ try:
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication, QDialog
 
-    from vector_font import gui
-    from vector_font.ai_dialogs import GenerateDialog, SuggestDialog
+    from kanok import gui
+    from kanok.ai_dialogs import GenerateDialog, SuggestDialog
 except ImportError:
     gui = None
 
@@ -111,7 +111,7 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(req.get_method(), 'POST')
         headers = {k.lower(): v for k, v in req.header_items()}
         self.assertEqual(headers['authorization'], 'Bearer sk-or-key')
-        self.assertEqual(headers['x-openrouter-title'], 'Vector Font')
+        self.assertEqual(headers['x-openrouter-title'], 'Kanok')
         self.assertNotIn('http-referer', headers)       # ไม่ส่งข้อมูลที่ระบุตัวผู้ใช้/เว็บ
         body = json.loads(req.data)
         self.assertEqual((body['model'], body['temperature']), ('test/model', 0.3))

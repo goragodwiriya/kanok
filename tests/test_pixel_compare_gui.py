@@ -16,13 +16,13 @@ try:
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication, QDialog
 
-    from vector_font import build, gui
-    from vector_font.compare_dialog import CompareDialog
-    from vector_font.pixel_editor import MARGIN, PixelEditor
+    from kanok import build, gui
+    from kanok.compare_dialog import CompareDialog
+    from kanok.pixel_editor import MARGIN, PixelEditor
 except ImportError:
     gui = None
 
-from vector_font.project import IconData, Project
+from kanok.project import IconData, Project
 
 from tests.test_engine import HAS_NOWJS, NOWJS_CSS
 from tests.test_glyph import area
@@ -123,7 +123,7 @@ class PixelEditorTest(unittest.TestCase):
         self.assertAlmostEqual(abs(area(dlg.result_paths)), 3.14159 * 384 ** 2, delta=3.14159 * 384 ** 2 * 0.06)
 
     def test_scale_dialog_fit_undo_and_cancel(self):
-        from vector_font.pixel_editor import ScaleDialog
+        from kanok.pixel_editor import ScaleDialog
         dlg = self.editor(grid=32)
         dlg.canvas.bitmap.rect(4, 4, 11, 11, 1, filled=True)       # 8×8 มุมซ้ายบน
         dlg.canvas.update()
@@ -143,7 +143,7 @@ class PixelEditorTest(unittest.TestCase):
         self.assertEqual(dlg.canvas.bitmap.count(), 64)              # ยกเลิก = คืนรูปเดิม
 
     def test_scale_existing_icon_from_outlines(self):
-        from vector_font.pixel_editor import ScaleDialog
+        from kanok.pixel_editor import ScaleDialog
         p = Project.new('t')
         p.add_icons([IconData('box', [SQ], 1024, grid=16)])
         dlg = self.editor(p, p.icons[0], grid=128)

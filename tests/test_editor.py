@@ -15,13 +15,13 @@ try:
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication, QDialog
 
-    from vector_font import build, gui, msg
-    from vector_font.editor import GlyphEditor
-    from vector_font.verify import verify
+    from kanok import build, gui, msg
+    from kanok.editor import GlyphEditor
+    from kanok.verify import verify
 except ImportError:
     gui = None
 
-from vector_font.project import Project
+from kanok.project import Project
 
 from tests.test_engine import HAS_NOWJS, NOWJS_CSS
 from tests.test_glyph import area

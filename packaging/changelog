@@ -1,0 +1,12 @@
+kanok (1.0.0) stable; urgency=medium
+
+  * First public release.
+  * Pixel editor (up to 128 x 128) with sharp or smooth vector output and
+    real bitmap scaling.
+  * Import SVG, ZIP packs, fonts and selection.json; trace images;
+    AI icon generation (optional).
+  * Compare icons and whole sets; verify against the font in use;
+    deploy fonts and CSS.
+  * Export icons as SVG, PNG and ICO.
+
+ -- Goragod Wiriya <2264492+goragodwiriya@users.noreply.github.com>  Tue, 08 Dec 2026 10:00:00 +0700

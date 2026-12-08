@@ -27,7 +27,7 @@ def generate(project: Project, version: str, font_url: str = 'fonts/', header: b
     family = project.family
     stem = re.sub(r'[^A-Za-z0-9_-]', '', family) or 'icons'
     lines = [
-        '/* สร้างโดย Vector Font จาก selection.json — ห้ามแก้ไฟล์นี้ด้วยมือ build ใหม่จะเขียนทับ',
+        '/* สร้างโดย Kanok จาก selection.json — ห้ามแก้ไฟล์นี้ด้วยมือ build ใหม่จะเขียนทับ',
         '   กฎที่เขียนมือ (สไตล์ร่วม, selector อื่น, ไอคอนตัวอักษร) ให้อยู่ในไฟล์อื่น */',
     ] if header else []
     lines += [
@@ -45,8 +45,11 @@ def generate(project: Project, version: str, font_url: str = 'fonts/', header: b
     return '\n'.join(lines) + '\n'
 
 
-def markers(project: Project) -> tuple[str, str]:
-    return f'/* BEGIN vector-font {project.family} */', f'/* END vector-font {project.family} */'
+def markers(project: Project, tool: str = 'kanok') -> tuple[str, str]:
+    return f'/* BEGIN {tool} {project.family} */', f'/* END {tool} {project.family} */'
+
+
+LEGACY_TOOLS = ('vector-font',)     # ชื่อเดิมของโปรแกรม — ไฟล์ที่ deploy ไว้ก่อนเปลี่ยนชื่อยังใช้ได้
 
 
 def block(project: Project, version: str, font_url: str = 'fonts/') -> str:
@@ -57,12 +60,14 @@ def block(project: Project, version: str, font_url: str = 'fonts/') -> str:
 
 def replace_block(text: str, project: Project, version: str, font_url: str = 'fonts/') -> str:
     """แทนเฉพาะช่วง BEGIN/END — ไม่พบช่วงนี้ไม่แก้อะไร (ต้องใส่ตัวกั้นในไฟล์เองครั้งแรก)"""
+    for tool in ('kanok', *LEGACY_TOOLS):
+        begin, end = markers(project, tool)
+        start, stop = text.find(begin), text.find(end)
+        if start >= 0 and stop > start and text.count(begin) == 1 and text.count(end) == 1:
+            return text[:start] + block(project, version, font_url) + text[stop + len(end):]
     begin, end = markers(project)
-    start, stop = text.find(begin), text.find(end)
-    if start < 0 or stop < start or text.count(begin) != 1 or text.count(end) != 1:
-        raise ValueError(f'ไม่พบช่วง {begin} … {end} ใน CSS (ต้องมีอย่างละหนึ่งครั้ง) — '
-                         'ใส่ตัวกั้นครอบกฎไอคอนที่สร้างอัตโนมัติก่อน')
-    return text[:start] + block(project, version, font_url) + text[stop + len(end):]
+    raise ValueError(f'ไม่พบช่วง {begin} … {end} ใน CSS (ต้องมีอย่างละหนึ่งครั้ง) — '
+                     'ใส่ตัวกั้นครอบกฎไอคอนที่สร้างอัตโนมัติก่อน')
 
 
 @dataclass

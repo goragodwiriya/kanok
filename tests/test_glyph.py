@@ -6,8 +6,8 @@ import unittest
 from fontTools.pens.areaPen import AreaPen
 from fontTools.svgLib.path import parse_path
 
-from vector_font.glyph import Glyph
-from vector_font.project import PATH_DATA, Project
+from kanok.glyph import Glyph
+from kanok.project import PATH_DATA, Project
 
 from tests.test_engine import HAS_NOWJS, NOWJS_CSS
 
