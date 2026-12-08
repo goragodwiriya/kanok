@@ -99,6 +99,33 @@ class BitmapTest(unittest.TestCase):
         self.assertAlmostEqual(abs(area(paths)), b.count() * 100 * 100)
         self.assertEqual(len(b.contours()), 6)                 # กรอบนอก รูใน จุดกลาง และสามช่องทแยงแยกกัน
 
+    def test_scale_content(self):
+        """ย่อ/ขยายตัวรูปในตารางเดิม: พื้นที่ตามอัตราส่วนกำลังสอง เส้นหนาหนึ่งช่องไม่ขาดตอนย่อ"""
+        b = pixels.Bitmap(32, 32)
+        b.rect(8, 8, 15, 15, 1, filled=True)                       # 8×8
+        self.assertEqual(b.bounds(), (8, 8, 16, 16))
+        big = b.scaled(2, 2, (12, 12), (12, 12))
+        self.assertEqual((big.count(), big.bounds()), (256, (4, 4, 20, 20)))
+        small = b.scaled(0.5, 0.5, (12, 12), (16, 16))              # ย่อแล้ววางกลางตาราง
+        self.assertEqual((small.count(), small.bounds()), (16, (14, 14, 18, 18)))
+        line = pixels.Bitmap(32, 32)
+        line.line(2, 29, 29, 2, 1)
+        thin = line.scaled(0.6, 0.6, (16, 16), (16, 16))
+        loops = thin.contours(join_diagonal=True)
+        self.assertEqual(len(loops), 1)                              # ยังต่อกันเป็นเส้นเดียว
+        self.assertAlmostEqual(b.fit_scale(2), 3.5)                 # (32 - 4) / 8
+        self.assertIsNone(pixels.Bitmap(4, 4).bounds())
+
+    def test_smooth_scales_with_grid(self):
+        """ตารางละเอียด: ขอบเรียบของวงกลมยังเรียบ (ไม่มีมุมคมจุกจิก) และใกล้รูปจริง"""
+        import math
+        b = pixels.Bitmap(128, 128)
+        b.ellipse(16, 16, 111, 111, 1, filled=True)
+        [d] = pixels.smooth_paths(b)[0]
+        self.assertEqual(d.count('L'), 0)                            # ไม่มีมุมจริงบนวงกลม
+        self.assertAlmostEqual(abs(area([d])) / (math.pi * 384 ** 2), 1, delta=0.01)
+        self.assertLess(len(d), 4000)                                # ลดจุดแล้ว path ไม่บวม
+
     def test_empty(self):
         self.assertEqual(pixels.Bitmap(8, 8).to_paths()[0], [])
 

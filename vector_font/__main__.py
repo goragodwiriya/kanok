@@ -7,6 +7,7 @@
   vector-font build   <selection.json> [-o output] [--font-url fonts/]
   vector-font verify  <selection.json> --ref-font <ttf> [--ref-css fonts.css] [--uses-css x.css ...] [-o output]
   vector-font deploy  <selection.json> --css <fonts.css> [--fonts-dir dir] [--uses-css x.css ...] [--yes]
+  vector-font export  <selection.json> -o <โฟลเดอร์> [--svg] [--png 32 --png 64] [--ico 16 --ico 32] [--icon ชื่อ ...]
 
 build เขียนผลลงโฟลเดอร์ output เท่านั้น ไม่แตะโปรเจ็คที่ใช้ฟอนต์
 add เขียนผลลงไฟล์ที่ระบุใน -o เสมอ (ไม่เขียนทับต้นฉบับโดยไม่ตั้งใจ — จะเขียนทับให้ใส่ -o เป็นไฟล์เดิม)
@@ -133,6 +134,28 @@ def cmd_verify(args) -> int:
     return 0 if report.ok else 1
 
 
+def cmd_export(args) -> int:
+    import os
+    os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')   # วาดลง QImage ไม่ต้องมีจอ
+    from . import export
+    project = Project.load(args.selection)
+    icons = project.icons
+    if args.icon:
+        wanted = set(args.icon)
+        icons = [i for i in icons if wanted & set(i.names) or f'{i.code:x}' in wanted]
+        missing = wanted - {n for i in icons for n in i.names} - {f'{i.code:x}' for i in icons}
+        if missing:
+            print(f'ไม่พบ: {", ".join(sorted(missing))}', file=sys.stderr)
+            return 1
+    svg = args.svg or not (args.png or args.ico)
+    opts = export.ExportOptions(svg=svg, png_sizes=args.png or [], ico_sizes=args.ico or [], color=args.color,
+                                background=args.background, padding=args.padding / 100, crop=args.crop,
+                                names=args.names)
+    files = export.export_icons(project, icons, args.output, opts)
+    print(f'เขียน {len(files)} ไฟล์ ({len(icons)} ไอคอน) ที่ {args.output}')
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog='vector-font',
                                  description='สร้างและตรวจฟอนต์ไอคอนจาก selection.json ของ IcoMoon')
@@ -195,6 +218,20 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument('--yes', action='store_true', help='เขียนไฟล์จริง (ไม่ใส่ = แสดงสิ่งที่จะเปลี่ยนเท่านั้น)')
     p.add_argument('--force', action='store_true', help='เขียนแม้ตรวจเทียบไม่ผ่าน')
     p.set_defaults(func=cmd_deploy)
+
+    p = sub.add_parser('export', help='ส่งออกไอคอนทีละตัวเป็น SVG / PNG / ICO')
+    p.add_argument('selection')
+    p.add_argument('-o', '--output', required=True, help='โฟลเดอร์ปลายทาง')
+    p.add_argument('--svg', action='store_true', help='ส่งออก SVG (ค่าเริ่มต้นถ้าไม่ระบุชนิดอื่น)')
+    p.add_argument('--png', type=int, action='append', metavar='ขนาด', help='PNG ขนาดนี้ (ใส่ซ้ำได้)')
+    p.add_argument('--ico', type=int, action='append', metavar='ขนาด', help='ขนาดใน ICO (ใส่ซ้ำได้ สูงสุด 256)')
+    p.add_argument('--icon', action='append', metavar='ชื่อ', help='เฉพาะไอคอนนี้ (ชื่อหรือ codepoint hex ใส่ซ้ำได้)')
+    p.add_argument('--color', default='#000000')
+    p.add_argument('--background', help='สีพื้น (ไม่ใส่ = โปร่งใส)')
+    p.add_argument('--padding', type=float, default=0, help='เว้นขอบเป็น %% ของกรอบ')
+    p.add_argument('--crop', action='store_true', help='ตัดพอดีรูปแทนกรอบไอคอน')
+    p.add_argument('--names', choices=['class', 'name', 'code'], default='class', help='ตั้งชื่อไฟล์ตาม')
+    p.set_defaults(func=cmd_export)
 
     args = ap.parse_args(argv)
     try:

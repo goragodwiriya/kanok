@@ -1,28 +1,30 @@
 """ตัววาดแบบพิกเซล (ทดลอง) — วาดไอคอนเป็นช่อง ๆ เหมือนภาพ bitmap แล้วโปรแกรมแปลงเป็นเส้นให้เอง
 
 - เครื่องมือ: ดินสอ ยางลบ เส้นตรง สี่เหลี่ยม วงรี ถังเท · ปุ่มซ้าย = ระบาย ปุ่มขวา = ลบ
-- หมุน กลับด้าน เลื่อน (ลูกศร) กลับสี ซูม (Ctrl+ล้อเมาส์) วาดสมมาตรซ้าย-ขวา ย้อนกลับ/ทำซ้ำ
+- หมุน กลับด้าน เลื่อน (ลูกศร) กลับสี ปรับขนาดตัวรูป/พอดีกรอบ (S) ซูม (Ctrl+ล้อเมาส์) วาดสมมาตรซ้าย-ขวา ย้อนกลับ/ทำซ้ำ
+- ตาราง 12–128 ช่องตามความสูงไอคอน (ละเอียดขึ้น = ขอบเรียบใกล้รูปจริงขึ้น แต่ path ใหญ่ขึ้น)
 - แปลงเป็นเส้นสองแบบ: ขอบเหลี่ยมตรงตามช่อง หรือขอบเรียบ (ปรับความเรียบได้) — เห็นผลจริงทันทีด้านขวา
 - แก้ไอคอนเดิม: แปลงรูปเส้นเป็นช่อง (ช่องที่รูปคลุมเกินครึ่ง) — รายละเอียดเล็กกว่าช่องหายไป
   ตัวแก้แบบเส้น (editor.py) ยังใช้ได้ตามเดิม และเปิดต่อจากที่นี่ได้
 """
 from __future__ import annotations
 
+import math
 import re
 
 from fontTools.pens.qtPen import QtPen
 from fontTools.svgLib.path import parse_path
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QImage, QKeySequence, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea,
-                               QSlider, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QPushButton,
+                               QScrollArea, QSlider, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from . import pixels, theme
 from .project import Icon, Project
 from .theme import styled
 from .widgets import SAMPLE_SIZES, GlyphPreview, render
 
-GRID_SIZES = (12, 14, 16, 20, 24, 32, 48, 64)
+GRID_SIZES = (12, 14, 16, 20, 24, 32, 48, 64, 96, 128)
 MARGIN = 20
 MAX_HISTORY = 100
 TOOLS = (('pencil', 'ดินสอ', 'pencil', 'B'), ('eraser', 'ยางลบ', 'eraser', 'E'),
@@ -193,24 +195,16 @@ class PixelCanvas(QWidget):
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
             p.fillPath(self.under, under)
             p.restore()
-        ink = QColor(t.text)
-        for y in range(b.h):
-            row = y * b.w
-            x = 0
-            while x < b.w:                       # วาดช่องติดกันในแถวเป็นแท่งเดียว (เร็วกว่าทีละช่อง)
-                if b.data[row + x]:
-                    start = x
-                    while x < b.w and b.data[row + x]:
-                        x += 1
-                    p.fillRect(QRectF(MARGIN + start * z, MARGIN + y * z, (x - start) * z, z), ink)
-                else:
-                    x += 1
-        if z >= 6:
-            p.setPen(QPen(QColor(t.grid if t.name == 'dark' else t.border), 1))
-            for x in range(1, b.w):
-                p.drawLine(QPointF(MARGIN + x * z, MARGIN), QPointF(MARGIN + x * z, MARGIN + b.h * z))
-            for y in range(1, b.h):
-                p.drawLine(QPointF(MARGIN, MARGIN + y * z), QPointF(MARGIN + b.w * z, MARGIN + y * z))
+        data = bytes(b.data)                     # ภาพ 1 พิกเซลต่อช่อง ขยายแบบไม่เกลี่ย — เร็วพอสำหรับตาราง 128
+        cells = QImage(data, b.w, b.h, b.w, QImage.Format.Format_Indexed8)
+        cells.setColorTable([0, QColor(t.text).rgba()])
+        p.drawImage(board, cells)
+        step = 1 if z >= 6 else 8               # ช่องเล็กเกินไป: ตีเส้นทุก 8 ช่องแทน
+        p.setPen(QPen(QColor(t.grid if t.name == 'dark' else t.border), 1))
+        for x in range(step, b.w, step):
+            p.drawLine(QPointF(MARGIN + x * z, MARGIN), QPointF(MARGIN + x * z, MARGIN + b.h * z))
+        for y in range(step, b.h, step):
+            p.drawLine(QPointF(MARGIN, MARGIN + y * z), QPointF(MARGIN + b.w * z, MARGIN + y * z))
         mid = QPen(QColor(t.accent), 1, Qt.PenStyle.DotLine)
         p.setPen(mid)
         p.drawLine(QPointF(MARGIN + b.w * z / 2, MARGIN), QPointF(MARGIN + b.w * z / 2, MARGIN + b.h * z))
@@ -384,6 +378,7 @@ class PixelEditor(QDialog):
         self._cmd(row, 'flip-vertical-2', 'กลับบน-ล่าง', lambda: self.command('flip_v'), 'V')
         self._cmd(row, 'contrast', 'กลับสี (ช่องว่าง ↔ ช่องระบาย)', lambda: self.command('invert'), 'I')
         self._cmd(row, 'trash-2', 'ล้างทั้งหมด', lambda: self.command('clear'))
+        self._cmd(row, 'scaling', 'ปรับขนาดรูป — ย่อ/ขยายตัวรูปจริง ไม่ใช่ซูม (พอดีกรอบก็ได้)', self.scale_dialog, 'S')
         row.addWidget(self._divider())
         self._cmd(row, 'zoom-out', 'ซูมออก', lambda: self.zoom_by(-1), 'Ctrl+-')
         self._cmd(row, 'zoom-in', 'ซูมเข้า', lambda: self.zoom_by(1), 'Ctrl+=')
@@ -479,6 +474,7 @@ class PixelEditor(QDialog):
         add(['H'], lambda: self.command('flip_h'))
         add(['V'], lambda: self.command('flip_v'))
         add(['I'], lambda: self.command('invert'))
+        add(['S'], self.scale_dialog)
         add(['Left'], lambda: self.command('shift', -1, 0))
         add(['Right'], lambda: self.command('shift', 1, 0))
         add(['Up'], lambda: self.command('shift', 0, -1))
@@ -554,6 +550,12 @@ class PixelEditor(QDialog):
         self._set_grid_combo(h)
         self.zoom_fit()
         self._sync()
+
+    def scale_dialog(self):
+        if self.canvas.bitmap.bounds() is None:
+            self.cell_info.setText('ยังไม่มีรูปให้ปรับขนาด')
+            return
+        ScaleDialog(self).exec()
 
     def zoom_by(self, step: int):
         z = self.canvas.zoom
@@ -636,3 +638,132 @@ class PixelEditor(QDialog):
             return
         self.edit_after = edit_after
         self.accept()
+
+
+class ScaleDialog(QDialog):
+    """ปรับขนาดตัวรูป (ไม่ใช่ซูม) — เห็นผลบนตารางทันที · ตกลง = เก็บ (ย้อนกลับได้) · ยกเลิก = คืนรูปเดิม
+    คิดจากรูปตอนเปิดหน้าต่างเสมอ ไม่ย่อขยายซ้อนกันจนรูปเพี้ยน"""
+
+    def __init__(self, editor: PixelEditor):
+        super().__init__(editor)
+        self.setWindowTitle('ปรับขนาดรูป')
+        self.editor = editor
+        self.base = editor.canvas.bitmap.copy()
+        self.box = self.base.bounds()
+        self.from_vector = editor.pristine and editor.icon is not None
+        x0, y0, x1, y1 = self.box
+        b = self.base
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 16, 18, 14)
+        layout.setSpacing(10)
+        layout.addWidget(styled(QLabel('ปรับขนาดรูป'), role='h2'))
+        layout.addWidget(styled(QLabel(f'รูปตอนนี้ {x1 - x0} × {y1 - y0} ช่อง ในตาราง {b.w} × {b.h}'), role='muted'))
+        row = QHBoxLayout()
+        self.percent = QSpinBox()
+        self.percent.setRange(10, 800)
+        self.percent.setSingleStep(5)
+        self.percent.setSuffix(' %')
+        self.percent.setValue(100)
+        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider.setRange(10, 400)
+        self.slider.setValue(100)
+        self.slider.valueChanged.connect(self.percent.setValue)
+        self.percent.valueChanged.connect(self._percent_changed)
+        row.addWidget(self.slider, 1)
+        row.addWidget(self.percent)
+        layout.addLayout(row)
+        quick = QHBoxLayout()
+        for value in (50, 75, 125, 150, 200):
+            btn = styled(QToolButton(), chip=True)
+            btn.setText(f'{value}%')
+            btn.clicked.connect(lambda _=False, v=value: self.percent.setValue(v))
+            quick.addWidget(btn)
+        quick.addStretch()
+        layout.addLayout(quick)
+        fit_row = QHBoxLayout()
+        fit = QPushButton('พอดีกรอบ')
+        theme.bind(fit, 'maximize')
+        fit.setToolTip('ขยาย/ย่อให้รูปเต็มตารางโดยไม่บิดสัดส่วน แล้ววางกลางตาราง')
+        fit.clicked.connect(self.fit)
+        fit_row.addWidget(fit)
+        fit_row.addWidget(styled(QLabel('เว้นขอบ'), role='muted'))
+        self.margin = QSpinBox()
+        self.margin.setRange(0, max(0, min(b.w, b.h) // 4))
+        self.margin.setValue(max(0, round(b.h / 16)))
+        self.margin.setSuffix(' ช่อง')
+        fit_row.addWidget(self.margin)
+        fit_row.addStretch()
+        layout.addLayout(fit_row)
+        self.center = QCheckBox('วางกลางตาราง')
+        self.center.setToolTip('ไม่เลือก = ย่อขยายรอบกึ่งกลางของรูปเอง (รูปอยู่ที่เดิม)')
+        self.center.toggled.connect(lambda _on: self.preview())
+        layout.addWidget(self.center)
+        self.result_label = styled(QLabel(), role='caption')
+        self.result_label.setWordWrap(True)
+        layout.addWidget(self.result_label)
+        if self.from_vector:
+            layout.addWidget(styled(QLabel('ยังไม่ได้แก้รูป: ย่อขยายจากรูปเส้นเดิมแล้วแปลงเป็นช่องใหม่ (คมกว่า)'),
+                                    role='caption'))
+        from .dialogs import action_buttons
+        layout.addWidget(action_buttons(self, 'ใช้ขนาดนี้'))
+        self.preview()
+
+    def _percent_changed(self, value: int):
+        self.slider.blockSignals(True)
+        self.slider.setValue(min(400, value))
+        self.slider.blockSignals(False)
+        self.preview()
+
+    def fit(self):
+        factor = self.base.fit_scale(self.margin.value())
+        self.center.blockSignals(True)
+        self.center.setChecked(True)
+        self.center.blockSignals(False)
+        self.percent.setValue(max(10, min(800, math.floor(factor * 100))))
+        self.preview()
+
+    def _placement(self) -> tuple[tuple[float, float], tuple[float, float]]:
+        """(กึ่งกลางรูปเดิม, ตำแหน่งที่กึ่งกลางรูปไปอยู่)"""
+        x0, y0, x1, y1 = self.box
+        origin = ((x0 + x1) / 2, (y0 + y1) / 2)
+        return origin, ((self.base.w / 2, self.base.h / 2) if self.center.isChecked() else origin)
+
+    def scaled(self) -> pixels.Bitmap:
+        b, f = self.base, self.percent.value() / 100
+        origin, target = self._placement()
+        if self.from_vector:
+            from .compare import transformed
+            unit = self.editor.height_units / b.h
+            m = (f, 0, 0, f, (target[0] - origin[0] * f) * unit, (target[1] - origin[1] * f) * unit)
+            return rasterize(transformed(self.editor.icon.paths, m), self.editor.height_units, b.w, b.h)
+        return b.scaled(f, f, origin, target)
+
+    def preview(self):
+        result = self.scaled()
+        self.editor.canvas.set_bitmap(result)
+        box = result.bounds()
+        if box is None:
+            self.result_label.setText('เล็กจนรูปหายหมด')
+            return
+        x0, y0, x1, y1 = box
+        ox0, oy0, ox1, oy1 = self.box
+        f = self.percent.value() / 100
+        half_w, half_h = (ox1 - ox0) * f / 2, (oy1 - oy0) * f / 2
+        (cx, cy) = self._placement()[1]
+        over = cx - half_w < -0.01 or cy - half_h < -0.01 or cx + half_w > result.w + 0.01 or cy + half_h > result.h + 0.01
+        self.result_label.setText(f'ได้ {x1 - x0} × {y1 - y0} ช่อง' + (' · บางส่วนล้นตารางและจะหายไป' if over else ''))
+
+    def accept(self):
+        result = self.editor.canvas.bitmap
+        self.editor.canvas.set_bitmap(self.base)
+        if result != self.base:
+            self.editor._remember()
+            self.editor.canvas.set_bitmap(result)
+            self.editor.pristine = False
+            self.editor._sync()
+        super().accept()
+
+    def reject(self):
+        self.editor.canvas.set_bitmap(self.base)
+        super().reject()

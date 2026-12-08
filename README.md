@@ -123,12 +123,24 @@ the program turns it into outlines. The vector editor stays as it is, and "Conti
 
 - Tools: pencil (B), eraser (E), line (L), rectangle (R), ellipse (O), fill (G). Left button paints, right button erases.
 - Filled/outline (F), left-right mirror (M), rotate [ ], flip H V, invert I, arrow keys move the whole picture.
-- Zoom with Ctrl+wheel, Ctrl+= Ctrl+- Ctrl+0. Undo/redo Ctrl+Z, Ctrl+Shift+Z. Grids of 12–64 cells over the icon height.
+- Scale the drawing (S): resize the picture itself (not the view) 10–800%, or "Fit" (fill the grid with a margin,
+  centred), previewed on the grid. Area-based, and thin lines survive shrinking. An untouched existing icon is scaled
+  from its outlines and rasterised again (sharper).
+- Zoom with Ctrl+wheel, Ctrl+= Ctrl+- Ctrl+0. Undo/redo Ctrl+Z, Ctrl+Shift+Z. Grids of 12–128 cells over the icon height
+  (finer grids give smooth edges closer to the real shape but bigger paths: the Now.js motorcycle is 4 KB at 32, 10 KB at 128).
 - Two conversions with a live preview: **square edges** (exactly the painted cells) or **smooth edges** (straight
-  diagonals, rounded corners and circles; corners whose sides are both 2+ cells long stay sharp; smoothness 1–6).
+  diagonals, rounded corners and circles; corners whose sides are both at least 1/16 of the height stay sharp;
+  smoothness 1–6, tuned for 32 cells and scaled up for finer grids).
 - Editing an existing icon rasterises it (cells at least half covered) and shows the original faintly underneath; detail
   smaller than a cell is lost. Changing the grid before any edit re-rasterises from the outlines. Existing icons keep their
   grid; new ones get grid = rows, so the font baseline falls on a grid line.
+
+### Export as images (SVG PNG ICO)
+
+Ctrl+Shift+X. Selected icons or the whole set as SVG (outlines), PNG in several sizes (16–512), and ICO with several sizes
+in one file (16–256, each size drawn separately). Choose the colour, a transparent or solid background, the icon frame
+(all the same size, like IcoMoon) or a tight crop, padding, and file names by class, name or codepoint. The last choices
+are remembered. A single PNG size gets no size suffix.
 
 ### Compare shapes
 
@@ -161,6 +173,10 @@ bin/vector-font new     my.json --family my-icons --prefix mi-
 bin/vector-font add     my.json icons/ pack.zip logo.svg -o my.json --preview my.html
 bin/vector-font add     my.json glyphicons.ttf --names-css bootstrap.css --keep-codes -o my.json
 bin/vector-font preview my.json -o my.html
+
+# export icon by icon (no type given = SVG)
+bin/vector-font export  $N/selection.json -o pictures --svg --png 32 --png 64 --ico 16 --ico 32 \
+    --icon home --icon e967 [--color '#1c2230'] [--background '#fff'] [--crop] [--padding 5] [--names class]
 ```
 
 `verify` builds, then compares with the existing font and CSS: every codepoint present, advance widths equal,

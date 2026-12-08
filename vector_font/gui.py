@@ -161,6 +161,8 @@ class MainWindow(QMainWindow):
                                         '(เลือกไอคอนสองตัวก่อนเปิด = เทียบสองตัวนั้น)')
         self.act_trace = self._action('แปลงภาพเป็นไอคอน…', lambda: self.trace_image(), 'Ctrl+Shift+T', 'image-plus',
                                       'แปลงภาพ (โลโก้ PNG/JPG หรือภาพในคลิปบอร์ด) เป็นไอคอนเส้น')
+        self.act_export = self._action('ส่งออกเป็นภาพ (SVG PNG ICO)…', self.export_images, 'Ctrl+Shift+X', 'image-down',
+                                       'ส่งออกไอคอนที่เลือก (หรือทั้งชุด) เป็นไฟล์ SVG, PNG หลายขนาด หรือ ICO')
         self.act_duplicate = self._action('ทำสำเนา', self.duplicate_selected, 'Ctrl+D', 'copy',
                                           'ทำสำเนาไอคอนที่เลือกเป็นไอคอนใหม่ (codepoint ใหม่)')
         self.act_select_all = self._action('เลือกทั้งหมด', lambda: self.view.selectAll(),
@@ -186,7 +188,7 @@ class MainWindow(QMainWindow):
                                             'อธิบายเป็นข้อความ ให้ AI วาดหลายแบบ แล้วเลือกเพิ่มเป็นไอคอนใหม่')
         self.act_about = self._action('เกี่ยวกับ', self.about, icon='info')
         self.project_actions = [self.act_save, self.act_save_as, self.act_import, self.act_import_dir, self.act_new_icon,
-                                self.act_trace, self.act_pixel_new, self.act_compare,
+                                self.act_trace, self.act_pixel_new, self.act_compare, self.act_export,
                                 self.act_scan, self.act_preview, self.act_build, self.act_verify, self.act_deploy,
                                 self.act_settings, self.act_select_all, self.act_find, self.act_ai_generate]
         self.theme_group = QActionGroup(self)
@@ -211,8 +213,8 @@ class MainWindow(QMainWindow):
         m.addActions([self.act_import, self.act_import_dir, self.act_trace, self.act_new_icon, self.act_pixel_new,
                       self.act_pixel_edit, self.act_duplicate])
         m.addSeparator()
-        m.addActions([self.act_compare, self.act_scan, self.act_unknown, self.act_preview, self.act_verify,
-                      self.act_build, self.act_deploy])
+        m.addActions([self.act_compare, self.act_export, self.act_scan, self.act_unknown, self.act_preview,
+                      self.act_verify, self.act_build, self.act_deploy])
         m.addSeparator()
         m.addAction(self.act_settings)
         themes = m.addMenu('ธีม')
@@ -270,7 +272,7 @@ class MainWindow(QMainWindow):
         row.addStretch(1)
         self.header_tools = []
         for group in ((self.act_import, self.act_trace, self.act_new_icon, self.act_pixel_new, self.act_edit_glyph,
-                       self.act_duplicate, self.act_delete),
+                       self.act_duplicate, self.act_export, self.act_delete),
                       (self.act_undo, self.act_redo),
                       (self.act_compare, self.act_scan, self.act_preview, self.act_verify)):
             for act in group:
@@ -831,6 +833,18 @@ class MainWindow(QMainWindow):
         dlg = CompareDialog(self, self.project, codes, self.settings.ref_font,
                             apply=lambda code, paths: self.apply_glyph(code, paths), undo=self.undo)
         dlg.exec()
+
+    def export_images(self):
+        if self.project is None:
+            return
+        from .export_dialog import ExportDialog
+        dlg = ExportDialog(self, self.project, self.selected_icons(), self.qs)
+        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.written:
+            return
+        names = [p.name for p in dlg.written]
+        text = (f'เขียน {len(names)} ไฟล์ที่ {dlg.folder}\n\n' + '\n'.join(names[:40])
+                + (f'\n… และอีก {len(names) - 40} ไฟล์' if len(names) > 40 else ''))
+        ReportDialog(self, 'ส่งออกแล้ว', text, ok=True, folder=dlg.folder).exec()
 
     def duplicate_selected(self):
         icons = self.selected_icons()

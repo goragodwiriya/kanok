@@ -135,6 +135,46 @@ class Bitmap:
         """เลื่อนทั้งภาพ — ส่วนที่ล้นขอบหายไป"""
         self.data = bytearray(self.get(x - dx, y - dy) for y in range(self.h) for x in range(self.w))
 
+    def bounds(self) -> tuple[int, int, int, int] | None:
+        """กรอบของช่องที่ระบาย (x0, y0, x1, y1) แบบไม่รวมปลาย — None = ว่าง"""
+        xs = [i % self.w for i, v in enumerate(self.data) if v]
+        if not xs:
+            return None
+        ys = [i // self.w for i, v in enumerate(self.data) if v]
+        return min(xs), min(ys), max(xs) + 1, max(ys) + 1
+
+    def fit_scale(self, margin: float = 0) -> float:
+        """อัตราย่อ/ขยายที่ทำให้รูปเต็มตาราง (เว้นขอบ margin ช่อง) โดยไม่บิดสัดส่วน"""
+        box = self.bounds()
+        if box is None:
+            return 1.0
+        x0, y0, x1, y1 = box
+        return max(0.01, min((self.w - 2 * margin) / (x1 - x0), (self.h - 2 * margin) / (y1 - y0)))
+
+    def scaled(self, sx: float, sy: float, origin: tuple[float, float], target: tuple[float, float]) -> Bitmap:
+        """ย่อ/ขยายตัวรูป (ตารางขนาดเดิม): จุด origin ของรูปเดิมไปอยู่ที่ target ในรูปใหม่
+        คิดเป็นพื้นที่ — ช่องใหม่ที่รูปคลุมตั้งแต่ครึ่งหนึ่งนับว่าระบาย และตอนย่อ ทุกช่องเดิมได้อย่างน้อยหนึ่งช่องใหม่
+        (ที่คลุมตั้งแต่ 20%) เส้นหนาหนึ่งช่องจึงไม่ขาดหาย · ส่วนที่ล้นตารางหายไป"""
+        w, h = self.w, self.h
+        (ox, oy), (tx, ty) = origin, target
+        cover = [0.0] * (w * h)
+        hit = set()
+        for i, v in enumerate(self.data):
+            if not v:
+                continue
+            x, y = i % w, i // w
+            ax, ay = tx + (x - ox) * sx, ty + (y - oy) * sy
+            bx, by = ax + sx, ay + sy
+            for cy in range(max(0, math.floor(ay)), min(h, math.ceil(by))):
+                fy = min(by, cy + 1) - max(ay, cy)
+                for cx in range(max(0, math.floor(ax)), min(w, math.ceil(bx))):
+                    cover[cy * w + cx] += fy * (min(bx, cx + 1) - max(ax, cx))
+            hx, hy = math.floor((ax + bx) / 2), math.floor((ay + by) / 2)
+            if 0 <= hx < w and 0 <= hy < h:
+                hit.add(hy * w + hx)
+        return Bitmap(w, h, bytes(1 if c >= 0.5 - 1e-9 or (i in hit and c >= 0.2) else 0
+                                  for i, c in enumerate(cover)))
+
     def resized(self, w: int, h: int) -> Bitmap:
         """ย่อ/ขยายตาราง (เลือกช่องใกล้สุด)"""
         out = Bitmap(w, h)
@@ -215,21 +255,25 @@ def smooth_paths(bitmap: Bitmap, height: float = 1024, passes: int = 3) -> tuple
     1. จุดกึ่งกลางของขอบทีละช่อง: ขั้นบันไดสม่ำเสมอ (เส้นทแยง เส้นเอียง) เรียงเป็นเส้นตรงพอดี
     2. เกลี่ยจุด (เฉลี่ยกับจุดข้าง ๆ passes รอบ — จุดบนเส้นตรงยังอยู่บนเส้นเดิม) ยิ่งมากยิ่งเรียบ แต่รายละเอียดเล็กหาย
     3. ใช้จุดเป็นจุดควบคุมของเส้นโค้งกำลังสองต่อเนื่อง (แบบ TrueType: จุดบนเส้นอยู่กึ่งกลางระหว่างจุดควบคุม)
-       ยกเว้น "มุมจริง" = มุมที่ขอบทั้งสองข้างยาวตั้งแต่ 2 ช่อง (สี่เหลี่ยม ตัว L คงมุมคม)
-    4. ช่วงที่ตรงอยู่แล้วรวมเป็นเส้นตรงเส้นเดียว
+       ยกเว้น "มุมจริง" = มุมที่ขอบทั้งสองข้างยาวตั้งแต่ 1/16 ของความสูง (อย่างน้อย 2 ช่อง) — สี่เหลี่ยม ตัว L คงมุมคม
+    4. ตัดจุดควบคุมที่แทบอยู่ในแนวเดียวกัน (คลาดไม่เกิน 0.06 ช่อง) และรวมช่วงที่ตรงเป็นเส้นเดียว — path เล็กลงหลายเท่า
     ช่องที่แตะกันแค่ทแยงต่อเป็นรูปเดียว เส้นทแยงหนาหนึ่งช่องจึงเป็นเส้นเรียบ ไม่ใช่จุดเรียงกัน
     """
     unit = height / bitmap.h
     width = round(bitmap.w * unit, 3)
+    # ค่าตั้งไว้สำหรับตาราง 32 ช่อง — ตารางละเอียดกว่า ช่องเล็กลง ต้องเกลี่ยหลายรอบขึ้นและมุมจริงต้องยาวขึ้น (เป็นจำนวนช่อง)
+    # ไม่งั้นขั้นบันไดของเส้นโค้งที่ยาวไม่เท่ากันยังเป็นคลื่นเล็ก ๆ และกลายเป็นมุมคมจุกจิก
+    rounds = max(passes, round(passes * bitmap.h / 32))
+    hard_min = max(2, round(bitmap.h / 16))
     parts = []
     for loop in bitmap.contours(join_diagonal=True):
-        d = _smooth_loop(loop, unit, passes)
+        d = _smooth_loop(loop, unit, rounds, hard_min)
         if d:
             parts.append(d)
     return ([''.join(parts)] if parts else []), width
 
 
-def _smooth_loop(corners: list[tuple[int, int]], unit: float, passes: int) -> str:
+def _smooth_loop(corners: list[tuple[int, int]], unit: float, passes: int, hard_min: int = 2) -> str:
     n = len(corners)
     edges = []
     for i in range(n):
@@ -238,10 +282,10 @@ def _smooth_loop(corners: list[tuple[int, int]], unit: float, passes: int) -> st
         edges.append(((ax, ay), ((bx - ax) / length, (by - ay) / length), length))
     points: list[tuple[float, float, bool]] = []          # (x, y, มุมจริง = จุดบนเส้น)
     for i, (a, (dx, dy), length) in enumerate(edges):
-        if length >= 2 and edges[i - 1][2] >= 2:
+        if length >= hard_min and edges[i - 1][2] >= hard_min:
             points.append((a[0], a[1], True))
         points += [(a[0] + dx * (k + 0.5), a[1] + dy * (k + 0.5), False) for k in range(length)]
-    points = _relax(points, passes)
+    points = _simplify_loop(_relax(points, passes), 0.06)
     m = len(points)
     first = next((i for i, p in enumerate(points) if p[2]), None)
     if first is None:                                      # ไม่มีมุมจริง: เริ่มที่กึ่งกลางของสองจุดแรก
@@ -305,4 +349,43 @@ def _relax(points: list[tuple[float, float, bool]], passes: int) -> list[tuple[f
 
 
 def _key(p: tuple[float, float], unit: float) -> tuple[str, str]:
-    return fmt(p[0] * unit), fmt(p[1] * unit)
+    """ทศนิยมหนึ่งตำแหน่งพอ — ตอน build ฟอนต์ปัดพิกัดเป็นจำนวนเต็มอยู่แล้ว"""
+    return fmt(round(p[0] * unit, 1)), fmt(round(p[1] * unit, 1))
+
+
+def _simplify_loop(points: list[tuple[float, float, bool]], tolerance: float) -> list[tuple[float, float, bool]]:
+    """Douglas–Peucker บนเส้นปิด — มุมจริงต้องอยู่เสมอ (ตัดเป็นช่วงที่มุมจริง)"""
+    n = len(points)
+    if n < 8:
+        return points
+    anchors = [i for i, p in enumerate(points) if p[2]]
+    if not anchors:
+        far = max(range(n), key=lambda i: (points[i][0] - points[0][0]) ** 2 + (points[i][1] - points[0][1]) ** 2)
+        anchors = [0, far] if far else [0]
+    out = []
+    for k, a in enumerate(anchors):
+        b = anchors[(k + 1) % len(anchors)]
+        chain = [points[(a + i) % n] for i in range(((b - a) % n or n) + 1)]
+        out += _douglas_peucker(chain, tolerance)[:-1]     # จุดปลายเป็นจุดแรกของช่วงถัดไป
+    return out
+
+
+def _douglas_peucker(chain: list, tolerance: float) -> list:
+    keep = [False] * len(chain)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(chain) - 1)]
+    while stack:
+        i, j = stack.pop()
+        (ax, ay, _), (bx, by, _) = chain[i], chain[j]
+        dx, dy = bx - ax, by - ay
+        norm = math.hypot(dx, dy)
+        best, idx = -1.0, -1
+        for k in range(i + 1, j):
+            x, y, _ = chain[k]
+            dist = abs(dy * (x - ax) - dx * (y - ay)) / norm if norm else math.hypot(x - ax, y - ay)
+            if dist > best:
+                best, idx = dist, k
+        if idx > 0 and best > tolerance:
+            keep[idx] = True
+            stack += [(i, idx), (idx, j)]
+    return [p for p, k in zip(chain, keep) if k]

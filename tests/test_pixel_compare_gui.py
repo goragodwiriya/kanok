@@ -122,6 +122,39 @@ class PixelEditorTest(unittest.TestCase):
         self.assertTrue(dlg.smooth_row.isVisible())
         self.assertAlmostEqual(abs(area(dlg.result_paths)), 3.14159 * 384 ** 2, delta=3.14159 * 384 ** 2 * 0.06)
 
+    def test_scale_dialog_fit_undo_and_cancel(self):
+        from vector_font.pixel_editor import ScaleDialog
+        dlg = self.editor(grid=32)
+        dlg.canvas.bitmap.rect(4, 4, 11, 11, 1, filled=True)       # 8×8 มุมซ้ายบน
+        dlg.canvas.update()
+        sd = ScaleDialog(dlg)
+        sd.margin.setValue(2)
+        sd.fit()                                                    # 28/8 = 350% วางกลาง
+        self.assertEqual(sd.percent.value(), 350)
+        self.assertEqual(dlg.canvas.bitmap.bounds(), (2, 2, 30, 30))
+        sd.accept()
+        self.assertEqual(len(dlg.history), 1)
+        dlg.undo()
+        self.assertEqual(dlg.canvas.bitmap.bounds(), (4, 4, 12, 12))
+        sd = ScaleDialog(dlg)
+        sd.percent.setValue(50)
+        self.assertEqual(dlg.canvas.bitmap.count(), 16)              # เห็นผลบนตารางทันที
+        sd.reject()
+        self.assertEqual(dlg.canvas.bitmap.count(), 64)              # ยกเลิก = คืนรูปเดิม
+
+    def test_scale_existing_icon_from_outlines(self):
+        from vector_font.pixel_editor import ScaleDialog
+        p = Project.new('t')
+        p.add_icons([IconData('box', [SQ], 1024, grid=16)])
+        dlg = self.editor(p, p.icons[0], grid=128)
+        self.assertIn(128, [dlg.grid_combo.itemData(i) for i in range(dlg.grid_combo.count())])
+        sd = ScaleDialog(dlg)
+        self.assertTrue(sd.from_vector)
+        sd.percent.setValue(150)
+        self.assertEqual(dlg.canvas.bitmap.bounds(), (16, 16, 112, 112))    # 64 ช่อง × 1.5 รอบกึ่งกลาง
+        sd.accept()
+        self.assertFalse(dlg.pristine)
+
     def test_empty_refused(self):
         dlg = self.editor()
         dlg.finish(False)

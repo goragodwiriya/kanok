@@ -409,6 +409,7 @@ class DetailsPanel(QWidget):
         self.icon = icons[0] if len(icons) == 1 else None
         for w in self.fields:
             w.setEnabled(self.icon is not None)
+        self.code.setVisible(self.icon is not None)     # ป้ายว่างยังมีพื้นเทา — ซ่อนเมื่อไม่ได้เลือกตัวเดียว
         self.hits.clear()
         self.hits.hide()
         if self.icon is None:
