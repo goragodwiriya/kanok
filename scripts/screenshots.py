@@ -85,7 +85,8 @@ def main() -> int:
     shot(app, editor, out / 'editor.png')
     editor.reject()
 
-    compare = CompareDialog(win, win.project, [by_name['circle'].code, by_name['circle-check'].code])
+    compare = CompareDialog(win, win.project, [by_name['circle'].code, by_name['circle-check'].code],
+                            apply=win.apply_glyph, undo=win.undo)     # ส่วนปรับรูปเปิดใช้ (ไม่ได้กด)
     shot(app, compare, out / 'compare.png')
     compare.reject()
 

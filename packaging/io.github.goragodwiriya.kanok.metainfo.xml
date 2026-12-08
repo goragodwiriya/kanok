@@ -47,6 +47,12 @@
     <binary>kanok</binary>
   </provides>
   <releases>
+    <release version="1.2.0" date="2026-12-08">
+      <description>
+        <p>Compare fits either side of a pair, or centres a shape in the glyph box, over a grid with the box's
+        centre lines. Build writes fonts.css, laid out like Now/css.</p>
+      </description>
+    </release>
     <release version="1.1.0" date="2026-12-08">
       <description>
         <p>The generated CSS is a whole IcoMoon-style file, and every deploy writes a single-file icon demo page

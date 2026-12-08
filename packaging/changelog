@@ -1,3 +1,14 @@
+kanok (1.2.0) stable; urgency=medium
+
+  * Compare: fit either side, as long as it is an icon in this set; the
+    side buttons name the icon that will change. The A/B swap button is gone.
+  * Compare: centre a shape in the glyph box (both axes, horizontal or
+    vertical only), and see how far each shape sits from that centre.
+  * Compare: a grid over the glyph box (8-64 cells) and its centre lines.
+  * Build writes fonts.css, laid out like Now/css, instead of <family>.css.
+
+ -- Goragod Wiriya <2264492+goragodwiriya@users.noreply.github.com>  Tue, 08 Dec 2026 21:54:31 +0700
+
 kanok (1.1.0) stable; urgency=medium
 
   * The generated CSS is a whole file laid out like IcoMoon's style.css,
