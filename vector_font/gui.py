@@ -167,6 +167,8 @@ class MainWindow(QMainWindow):
                                       'สร้าง WOFF2 + TTF + CSS ลงโฟลเดอร์ผลลัพธ์')
         self.act_verify = self._action('ตรวจเทียบของเดิม', self.verify_font, 'Ctrl+T', 'badge-check',
                                        'build แล้วเทียบกับฟอนต์และ CSS ชุดเดิม (ต้องผ่านก่อนนำไปใช้)')
+        self.act_deploy = self._action('นำไปใช้กับโปรเจ็ค…', self.deploy_font, icon='upload',
+                                       tip='ตรวจเทียบของเดิม แล้วเขียนฟอนต์ + แทนช่วงที่สร้างอัตโนมัติใน CSS ของโปรเจ็ค')
         self.act_settings = self._action('ตั้งค่าชุดไอคอน…', self.open_settings, 'Ctrl+,', 'settings-2')
         self.act_menu_entry = self._action('เพิ่มในเมนูโปรแกรม', self.install_menu_entry, icon='layout-grid')
         self.act_ai_settings = self._action('ตั้งค่า AI (OpenRouter)…', self.ai_settings, icon='settings-2')
@@ -177,7 +179,7 @@ class MainWindow(QMainWindow):
         self.act_about = self._action('เกี่ยวกับ', self.about, icon='info')
         self.project_actions = [self.act_save, self.act_save_as, self.act_import, self.act_import_dir, self.act_new_icon,
                                 self.act_trace,
-                                self.act_scan, self.act_preview, self.act_build, self.act_verify,
+                                self.act_scan, self.act_preview, self.act_build, self.act_verify, self.act_deploy,
                                 self.act_settings, self.act_select_all, self.act_find, self.act_ai_generate]
         self.theme_group = QActionGroup(self)
         self.theme_actions = {}
@@ -200,7 +202,8 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         m.addActions([self.act_import, self.act_import_dir, self.act_trace, self.act_new_icon, self.act_duplicate])
         m.addSeparator()
-        m.addActions([self.act_scan, self.act_unknown, self.act_preview, self.act_verify, self.act_build])
+        m.addActions([self.act_scan, self.act_unknown, self.act_preview, self.act_verify, self.act_build,
+                      self.act_deploy])
         m.addSeparator()
         m.addAction(self.act_settings)
         themes = m.addMenu('ธีม')
@@ -1136,6 +1139,54 @@ class MainWindow(QMainWindow):
             return
         QApplication.restoreOverrideCursor()
         ReportDialog(self, 'ผลตรวจเทียบของเดิม', report.render(), ok=report.ok).exec()
+
+    def deploy_font(self):
+        """นำไปใช้: CSS = 'CSS ที่กำหนดคลาส' ในค่าตั้ง · ฟอนต์ = โฟลเดอร์ของ 'ฟอนต์เดิม'"""
+        if not self._check_valid():
+            return
+        s = self.settings
+        if not s.ref_css or not Path(s.ref_css).is_file():
+            msg.info(self, 'นำไปใช้กับโปรเจ็ค', 'ตั้งค่า "CSS ที่กำหนดคลาส" ของโปรเจ็คก่อน')
+            self.open_settings()
+            return
+        if self.modified or self.project.path is None:
+            if not msg.confirm(self, 'นำไปใช้กับโปรเจ็ค', 'ต้องบันทึกชุดไอคอนก่อน ให้ selection.json ตรงกับฟอนต์ที่นำไปใช้',
+                               yes='บันทึกแล้วทำต่อ') or not self.save():
+                return
+        from . import deploy
+        fonts_dir = Path(s.ref_font).parent if s.ref_font else Path(s.ref_css).parent / 'fonts'
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            plan = deploy.plan(self.project, s.ref_css, fonts_dir, s.font_url,
+                               [u for u in s.uses_css if Path(u).is_file()])
+        except (OSError, ValueError) as e:
+            QApplication.restoreOverrideCursor()
+            msg.error(self, 'นำไปใช้ไม่ได้', str(e))
+            return
+        QApplication.restoreOverrideCursor()
+        if not plan.files:
+            msg.info(self, 'นำไปใช้กับโปรเจ็ค', 'ฟอนต์และ CSS ของโปรเจ็คตรงกับชุดไอคอนอยู่แล้ว')
+            return
+        if not plan.ok:
+            ReportDialog(self, 'ตรวจเทียบไม่ผ่าน — ไม่นำไปใช้', plan.report.render(), ok=False).exec()
+            return
+        summary = ''
+        if plan.report is not None:
+            r = plan.report
+            summary = f'\n\nตรวจเทียบของเดิม: ผ่าน (error 0 · warn {r.count("warn")} · info {r.count("info")})'
+        live = '\n\nโฟลเดอร์นี้อาจมี sftp watcher — ไฟล์จะขึ้นเว็บจริงทันที' if '/htdocs/' in str(s.ref_css) else ''
+        if not msg.confirm(self, 'นำไปใช้กับโปรเจ็ค', plan.describe() + summary + live, yes='นำไปใช้'):
+            return
+        try:
+            written = deploy.apply(plan)
+        except (OSError, ValueError) as e:
+            msg.error(self, 'นำไปใช้ไม่ได้', str(e))
+            return
+        text = '\n'.join(str(p) for p in written)
+        if '/now.js/adminframework/' in str(s.ref_css):
+            text += ('\n\nโปรเจ็คลูกยังเป็นฟอนต์เดิม — กระจายด้วย php install/cli-framework-sync.php --apply '
+                     'ที่ adminframework (กระจายทุกอย่างใน Now/ ที่ต่างอยู่ รวมงานที่ยังไม่ commit)')
+        ReportDialog(self, 'นำไปใช้แล้ว', text, ok=True).exec()
 
     def _check_valid(self) -> bool:
         if self.project is None:

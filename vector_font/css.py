@@ -23,12 +23,14 @@ def escape(code: int) -> str:
     return f'\\{code:x}'
 
 
-def generate(project: Project, version: str, font_url: str = 'fonts/') -> str:
+def generate(project: Project, version: str, font_url: str = 'fonts/', header: bool = True) -> str:
     family = project.family
     stem = re.sub(r'[^A-Za-z0-9_-]', '', family) or 'icons'
     lines = [
         '/* สร้างโดย Vector Font จาก selection.json — ห้ามแก้ไฟล์นี้ด้วยมือ build ใหม่จะเขียนทับ',
         '   กฎที่เขียนมือ (สไตล์ร่วม, selector อื่น, ไอคอนตัวอักษร) ให้อยู่ในไฟล์อื่น */',
+    ] if header else []
+    lines += [
         '@font-face {',
         f"  font-family: '{family}';",
         f"  src: url('{font_url}{stem}.woff2?{version}') format('woff2');",
@@ -41,6 +43,26 @@ def generate(project: Project, version: str, font_url: str = 'fonts/') -> str:
         selectors = ',\n'.join(f'.{project.prefix}{name}:before' for name in icon.names)
         lines += [f'{selectors} {{', f'  content: "{escape(icon.code)}";', '}']
     return '\n'.join(lines) + '\n'
+
+
+def markers(project: Project) -> tuple[str, str]:
+    return f'/* BEGIN vector-font {project.family} */', f'/* END vector-font {project.family} */'
+
+
+def block(project: Project, version: str, font_url: str = 'fonts/') -> str:
+    """ส่วนที่โปรแกรมเขียนใน CSS ของโปรเจ็ค — อยู่ระหว่าง BEGIN/END เท่านั้น นอกช่วงเป็นของที่เขียนมือ"""
+    begin, end = markers(project)
+    return f'{begin}\n{generate(project, version, font_url, header=False)}{end}'
+
+
+def replace_block(text: str, project: Project, version: str, font_url: str = 'fonts/') -> str:
+    """แทนเฉพาะช่วง BEGIN/END — ไม่พบช่วงนี้ไม่แก้อะไร (ต้องใส่ตัวกั้นในไฟล์เองครั้งแรก)"""
+    begin, end = markers(project)
+    start, stop = text.find(begin), text.find(end)
+    if start < 0 or stop < start or text.count(begin) != 1 or text.count(end) != 1:
+        raise ValueError(f'ไม่พบช่วง {begin} … {end} ใน CSS (ต้องมีอย่างละหนึ่งครั้ง) — '
+                         'ใส่ตัวกั้นครอบกฎไอคอนที่สร้างอัตโนมัติก่อน')
+    return text[:start] + block(project, version, font_url) + text[stop + len(end):]
 
 
 @dataclass

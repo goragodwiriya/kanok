@@ -6,6 +6,7 @@
   vector-font preview <selection.json> [-o preview.html]
   vector-font build   <selection.json> [-o output] [--font-url fonts/]
   vector-font verify  <selection.json> --ref-font <ttf> [--ref-css fonts.css] [--uses-css x.css ...] [-o output]
+  vector-font deploy  <selection.json> --css <fonts.css> [--fonts-dir dir] [--uses-css x.css ...] [--yes]
 
 build เขียนผลลงโฟลเดอร์ output เท่านั้น ไม่แตะโปรเจ็คที่ใช้ฟอนต์
 add เขียนผลลงไฟล์ที่ระบุใน -o เสมอ (ไม่เขียนทับต้นฉบับโดยไม่ตั้งใจ — จะเขียนทับให้ใส่ -o เป็นไฟล์เดิม)
@@ -92,6 +93,25 @@ def cmd_preview(args) -> int:
     return 0
 
 
+def cmd_deploy(args) -> int:
+    from . import deploy
+    project = Project.load(args.selection)
+    p = deploy.plan(project, args.css, args.fonts_dir, args.font_url, args.uses_css)
+    if p.report is not None:
+        print(p.report.render())
+        print()
+    print(p.describe())
+    if not p.files:
+        print('ไม่มีอะไรเปลี่ยน')
+        return 0
+    if not args.yes:
+        print('\nยังไม่ได้เขียนไฟล์ — ใส่ --yes เพื่อนำไปใช้จริง')
+        return 0 if p.ok else 1
+    for path in deploy.apply(p, force=args.force):
+        print(f'เขียน {path}')
+    return 0
+
+
 def cmd_build(args) -> int:
     project = Project.load(args.selection)
     result = build.build(project, args.font_url)
@@ -165,6 +185,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument('--font-url', default='fonts/')
     p.add_argument('-o', '--out', help='เขียนผล build ลงโฟลเดอร์นี้เมื่อผ่าน')
     p.set_defaults(func=cmd_verify)
+
+    p = sub.add_parser('deploy', help='นำฟอนต์ไปใช้กับโปรเจ็ค: ตรวจเทียบของเดิม แล้วเขียนฟอนต์ + แทนช่วง BEGIN/END ใน CSS')
+    p.add_argument('selection')
+    p.add_argument('--css', required=True, help='CSS ของโปรเจ็คที่มีช่วง /* BEGIN vector-font <ชื่อ> */ … /* END … */')
+    p.add_argument('--fonts-dir', help='โฟลเดอร์ฟอนต์ (ค่าเริ่มต้น: fonts/ ข้าง CSS)')
+    p.add_argument('--font-url', default='fonts/')
+    p.add_argument('--uses-css', action='append', default=[], help='CSS อื่นที่อ้าง codepoint ตรง ๆ (ใส่ได้หลายครั้ง)')
+    p.add_argument('--yes', action='store_true', help='เขียนไฟล์จริง (ไม่ใส่ = แสดงสิ่งที่จะเปลี่ยนเท่านั้น)')
+    p.add_argument('--force', action='store_true', help='เขียนแม้ตรวจเทียบไม่ผ่าน')
+    p.set_defaults(func=cmd_deploy)
 
     args = ap.parse_args(argv)
     try:

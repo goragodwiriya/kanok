@@ -153,6 +153,26 @@ and other CSS files that reference codepoints directly still resolve. Any error 
   (exit 1) without stopping the others.
 - Imported files are treated as untrusted: no external entities in SVG, 5 MB per file, zips read in memory.
 
+### Deploying to a project
+
+```bash
+bin/vector-font deploy <selection.json> --css <Now/css>/fonts.css [--uses-css x.css ...]          # show what would change
+bin/vector-font deploy <selection.json> --css <Now/css>/fonts.css [--uses-css x.css ...] --yes    # write
+```
+
+Or ⋯ → "นำไปใช้กับโปรเจ็ค…" (deploy to project), which takes the CSS and font folder from the set's settings, saves the
+set first and asks for confirmation.
+
+1. Build, then verify against the project's current `<fonts>/<name>.ttf`; any error writes nothing (glyphs changed
+   with the glyph editor and new codepoints are not errors).
+2. Write `<name>.woff2` + `.ttf` and replace **only** the `/* BEGIN vector-font <name> */ … /* END … */` block in the CSS;
+   rules outside it are hand-written and untouched. The CSS must contain each marker exactly once.
+3. Old .eot/.svg/.woff files are kept (cached old CSS may still request them). A run with nothing to change writes nothing.
+
+First migration of the Now.js icomoon: `scripts/migrate_nowjs_icomoon.py <Now/css>`, then deploy (see the script header):
+9 aliases move into selection.json, fonts.css gets the BEGIN/END block followed by the hand-written rules, `.icon-mention`
+becomes "@". It keeps fonts.css (pages and the service worker load it with `?v=`) instead of adding an unversioned file.
+
 ## Tests
 
 ```bash
