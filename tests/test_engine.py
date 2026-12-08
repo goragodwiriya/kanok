@@ -111,6 +111,15 @@ class BuildTest(unittest.TestCase):
         rules = [r for r in css.parse(text) if r.content]
         self.assertEqual({r.code for r in rules}, {0xE900, 0xE901, 0x22})
 
+    def test_write_like_nowjs(self):
+        """โครงโฟลเดอร์ผลลัพธ์เหมือน Now/css: fonts.css + fonts/<family>.{ttf,woff2} + index.html ที่อ้าง fonts.css"""
+        with tempfile.TemporaryDirectory() as tmp:
+            files = build.write(self.result, self.project, tmp)
+            self.assertEqual(sorted(Path(f).relative_to(tmp).as_posix() for f in files),
+                             ['fonts.css', 'fonts/test.ttf', 'fonts/test.woff2', 'index.html'])
+            self.assertEqual((Path(tmp) / 'fonts.css').read_text(encoding='utf-8'), self.result.css)
+            self.assertIn('fonts.css', (Path(tmp) / 'index.html').read_text(encoding='utf-8'))
+
     def test_invalid_project_refused(self):
         with self.assertRaises(ValueError):
             build.build(make_project([{'name': 'a', 'code': 0xE900}, {'name': 'b', 'code': 0xE900}]))

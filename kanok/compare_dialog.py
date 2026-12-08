@@ -489,11 +489,6 @@ class CompareDialog(QDialog):
         self.boxes.setToolTip('กรอบรอบรูปและกากบาทที่กึ่งกลางรูปของ A และ B')
         self.boxes.setChecked(True)
         modes.addWidget(self.boxes)
-        swap = QToolButton()
-        theme.bind(swap, 'arrow-right-left', 'muted')
-        swap.setToolTip('สลับ A กับ B')
-        swap.clicked.connect(self.swap)
-        modes.addWidget(swap)
         mid.addLayout(modes)
         self.view = OverlayView()
         self.boxes.toggled.connect(self.view.set_boxes)
@@ -578,25 +573,6 @@ class CompareDialog(QDialog):
         """grid ที่ไอคอนในชุดใช้มากที่สุด (ถ้าอยู่ในตัวเลือก) ไม่มีใช้ 16"""
         grids = [i.grid for i in self.project.icons if i.grid in GRID_CHOICES]
         return max(set(grids), key=grids.count) if grids else 16
-
-    def swap(self):
-        a, b = self.picker_a.current(), self.picker_b.current()
-        if a is None or b is None:
-            return
-        # สลับได้เฉพาะรูปที่มีในทั้งสองฝั่ง: เปิดแหล่งของอีกฝั่งเพิ่ม แล้วเลือก
-        for picker, other, shape in ((self.picker_a, self.picker_b, b), (self.picker_b, self.picker_a, a)):
-            label, shapes, own = other.sources[other.source.currentIndex()]
-            picker.blockSignals(True)
-            if own:
-                picker.source.setCurrentIndex(0)
-            else:
-                picker.add_source(label, shapes)
-            picker.select(lambda s, target=shape: s is target or (own and s.code == target.code))
-            picker.blockSignals(False)
-        keep = self.fit_target()
-        self.remeasure()
-        if keep is not None:                     # ตัวที่จะปรับย้ายฝั่งไปพร้อมรูป
-            self.set_fit_target('b' if keep == 'a' else 'a')
 
     def _legend(self):
         a, b = self.view.a, self.view.b

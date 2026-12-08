@@ -113,13 +113,16 @@ def build(project: Project, font_url: str = 'fonts/') -> BuildResult:
                        css=css.generate(project, version, font_url))
 
 
+CSS_NAME = 'fonts.css'      # ชื่อเดียวกับ Now/css/fonts.css (ฟอนต์ยังชื่อตาม font-family: fonts/icomoon.woff2)
+
+
 def file_stem(project: Project) -> str:
     return re.sub(r'[^A-Za-z0-9_-]', '', project.family) or 'icons'
 
 
 def write(result: BuildResult, project: Project, out_dir: str | Path) -> list[Path]:
-    """เขียนผลลงโฟลเดอร์ output ตามโครงเดียวกับ Now/css: <stem>.css, fonts/<stem>.{ttf,woff2}
-    และหน้าตัวอย่างไอคอน index.html"""
+    """เขียนผลลงโฟลเดอร์ output ตามโครงเดียวกับ Now/css: fonts.css, fonts/<stem>.{ttf,woff2}
+    และหน้าตัวอย่างไอคอน index.html — คัดลอกทั้งโฟลเดอร์ไปวางแทน Now/css ได้ตรงชื่อ"""
     from . import demo
     out = Path(out_dir)
     (out / 'fonts').mkdir(parents=True, exist_ok=True)
@@ -127,8 +130,8 @@ def write(result: BuildResult, project: Project, out_dir: str | Path) -> list[Pa
     files = {
         out / 'fonts' / f'{stem}.ttf': result.ttf,
         out / 'fonts' / f'{stem}.woff2': result.woff2,
-        out / f'{stem}.css': result.css.encode('utf-8'),
-        out / 'index.html': demo.render(project, result.woff2, result.version, f'{stem}.css').encode('utf-8'),
+        out / CSS_NAME: result.css.encode('utf-8'),
+        out / 'index.html': demo.render(project, result.woff2, result.version, CSS_NAME).encode('utf-8'),
     }
     for path, data in files.items():
         path.write_bytes(data)

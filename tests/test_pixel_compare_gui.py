@@ -205,10 +205,6 @@ class CompareDialogTest(unittest.TestCase):
         dlg.set_fit_target('b')
         self.assertEqual((dlg.fit_target(), dlg.fit_btn.text(), dlg.fit_to.itemText(0)),
                          ('b', 'ปรับ B', 'ให้ตรงกับ A'))
-        dlg.swap()                                                     # ตัวที่จะปรับย้ายฝั่งไปพร้อมรูป
-        self.assertEqual((dlg.fit_target(), dlg.picker_a.current().code), ('a', self.b))
-        dlg.swap()
-        self.assertEqual(dlg.fit_target(), 'b')
         dlg.run_fit()
         self.assertEqual(self.p.find(self.b).paths, ['M256 256H768V768H256V256Z'])
         self.assertEqual(self.p.find(self.a).paths, [SQ])

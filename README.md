@@ -71,8 +71,9 @@ Open "Kanok" from the menu, or run `kanok [selection.json]` (from source: `bin/k
     demo `Now/css/index.html`) are not counted.
   - Not found: names built in code (`'icon-' + name`) and names stored in a database. Half-built names
     (`'icon-sex-' + x`) are shown as "may be used".
-- **Build** (Ctrl+B) into the output folder (default `~/.local/share/kanok/output/<name>`), **verify against
-  the existing font** (Ctrl+T), **preview in a browser** (Ctrl+P).
+- **Build** (Ctrl+B) into the output folder (default `~/.local/share/kanok/output/<name>`), laid out like
+  `Now/css`: `fonts.css`, `fonts/<font-family>.ttf` and `.woff2`, and `index.html` (the icon demo page).
+  **Verify against the existing font** (Ctrl+T), **preview in a browser** (Ctrl+P).
 - **Edit glyph** (Ctrl+E, double-click an icon, or the "แก้รูป…" button), **draw a new icon** (Ctrl+Shift+N),
   **duplicate** (Ctrl+D; gets a new codepoint, for making variants). See the glyph editor below.
 - **Icon set settings** (Ctrl+,): font-family, class prefix, output folder, reference font/CSS, scan folders. Defaults
@@ -177,7 +178,7 @@ Ctrl+Shift+C (select two icons first to compare those). Answers: same size? same
 - **Fit** either side, as long as it is an icon in this set (the side buttons name the icon that will change; a side
   loaded from a file cannot be changed): match the other side (size and position, size only or position only; keep
   proportions or stretch), or centre it in the glyph box (both axes, horizontal only or vertical only; moves without
-  scaling). Undoable. Swapping A and B carries the chosen side with its shape.
+  scaling). Undoable.
 - **Whole set**: compare every icon with another font or set (defaults to the reference font in the set settings),
   matched by codepoint or name, worst first; click a row to open the pair.
 - Coordinates are where the font draws (baseline grid shift applied); areas are measured after merging overlaps (holes
