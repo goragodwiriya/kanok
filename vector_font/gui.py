@@ -95,6 +95,7 @@ class MainWindow(QMainWindow):
         self.details.tags_edited.connect(self.edit_tags)
         self.details.hit_activated.connect(self.open_hit)
         self.details.edit_requested.connect(self.edit_glyph)
+        self.details.pixel_requested.connect(lambda code: self.pixel_icon(code))
 
         self._build_actions()
         self._build_overflow_menu()
@@ -151,6 +152,13 @@ class MainWindow(QMainWindow):
         self.act_edit_glyph = self._action('แก้รูป…', lambda: self.edit_glyph(), 'Ctrl+E', 'pen-tool',
                                            'แก้รูปไอคอนที่เลือก (ดับเบิลคลิกไอคอนก็ได้)')
         self.act_new_icon = self._action('วาดไอคอนใหม่…', self.new_icon, 'Ctrl+Shift+N', 'shapes')
+        self.act_pixel_new = self._action('วาดแบบพิกเซล (ทดลอง)…', lambda: self.pixel_icon(new=True), 'Ctrl+Shift+P',
+                                          'grid-3x3', 'วาดไอคอนใหม่เป็นช่อง ๆ แบบภาพพิกเซล แล้วแปลงเป็นเส้นให้เอง (ทดลอง)')
+        self.act_pixel_edit = self._action('แก้แบบพิกเซล (ทดลอง)…', lambda: self.pixel_icon(), 'Ctrl+Shift+E',
+                                           'grid-3x3', 'แก้ไอคอนที่เลือกเป็นช่อง ๆ แบบภาพพิกเซล (ทดลอง)')
+        self.act_compare = self._action('เปรียบเทียบรูป…', lambda: self.compare_icons(), 'Ctrl+Shift+C', 'git-compare',
+                                        'เทียบขนาด ตำแหน่ง และการซ้อนทับของไอคอนสองรูป หรือทั้งชุดกับฟอนต์อื่น\n'
+                                        '(เลือกไอคอนสองตัวก่อนเปิด = เทียบสองตัวนั้น)')
         self.act_trace = self._action('แปลงภาพเป็นไอคอน…', lambda: self.trace_image(), 'Ctrl+Shift+T', 'image-plus',
                                       'แปลงภาพ (โลโก้ PNG/JPG หรือภาพในคลิปบอร์ด) เป็นไอคอนเส้น')
         self.act_duplicate = self._action('ทำสำเนา', self.duplicate_selected, 'Ctrl+D', 'copy',
@@ -178,7 +186,7 @@ class MainWindow(QMainWindow):
                                             'อธิบายเป็นข้อความ ให้ AI วาดหลายแบบ แล้วเลือกเพิ่มเป็นไอคอนใหม่')
         self.act_about = self._action('เกี่ยวกับ', self.about, icon='info')
         self.project_actions = [self.act_save, self.act_save_as, self.act_import, self.act_import_dir, self.act_new_icon,
-                                self.act_trace,
+                                self.act_trace, self.act_pixel_new, self.act_compare,
                                 self.act_scan, self.act_preview, self.act_build, self.act_verify, self.act_deploy,
                                 self.act_settings, self.act_select_all, self.act_find, self.act_ai_generate]
         self.theme_group = QActionGroup(self)
@@ -200,10 +208,11 @@ class MainWindow(QMainWindow):
         theme.bind(self.recent_menu.menuAction(), 'history')
         m.addActions([self.act_save, self.act_save_as])
         m.addSeparator()
-        m.addActions([self.act_import, self.act_import_dir, self.act_trace, self.act_new_icon, self.act_duplicate])
+        m.addActions([self.act_import, self.act_import_dir, self.act_trace, self.act_new_icon, self.act_pixel_new,
+                      self.act_pixel_edit, self.act_duplicate])
         m.addSeparator()
-        m.addActions([self.act_scan, self.act_unknown, self.act_preview, self.act_verify, self.act_build,
-                      self.act_deploy])
+        m.addActions([self.act_compare, self.act_scan, self.act_unknown, self.act_preview, self.act_verify,
+                      self.act_build, self.act_deploy])
         m.addSeparator()
         m.addAction(self.act_settings)
         themes = m.addMenu('ธีม')
@@ -260,10 +269,10 @@ class MainWindow(QMainWindow):
         row.addLayout(names)
         row.addStretch(1)
         self.header_tools = []
-        for group in ((self.act_import, self.act_trace, self.act_new_icon, self.act_edit_glyph, self.act_duplicate,
-                       self.act_delete),
+        for group in ((self.act_import, self.act_trace, self.act_new_icon, self.act_pixel_new, self.act_edit_glyph,
+                       self.act_duplicate, self.act_delete),
                       (self.act_undo, self.act_redo),
-                      (self.act_scan, self.act_preview, self.act_verify)):
+                      (self.act_compare, self.act_scan, self.act_preview, self.act_verify)):
             for act in group:
                 btn = self._tool(act)
                 self.header_tools.append(btn)
@@ -467,6 +476,7 @@ class MainWindow(QMainWindow):
         self.act_delete.setEnabled(selected > 0)
         self.act_duplicate.setEnabled(selected > 0)
         self.act_edit_glyph.setEnabled(selected == 1)
+        self.act_pixel_edit.setEnabled(selected == 1)
         self.act_ai_suggest.setEnabled(selected > 0)
         self.act_unknown.setEnabled(self.model.usage is not None)
         for w in self.header_tools + [self.save_button, self.build_button, self.ai_button]:
@@ -737,27 +747,41 @@ class MainWindow(QMainWindow):
         dlg = GlyphEditor(self, self.project, icon, f'แก้รูป — {self.project.prefix}{icon.name}', self.model.icons)
         if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.dirty:
             return
+        self.apply_glyph(icon.code, dlg.result_paths, dlg.result_width)
+
+    def apply_glyph(self, code: int, paths: list[str], width: float | None = None) -> bool:
+        """เปลี่ยนรูปไอคอน (ย้อนกลับได้) — ใช้ร่วมกันโดยตัวแก้รูป ตัววาดแบบพิกเซล และหน้าต่างเปรียบเทียบ"""
+        icon = self.project.find(code) if self.project else None
+        if icon is None:
+            return False
         before = copy.deepcopy(self.project.raw)
         try:
-            self.project.set_glyph(icon.code, dlg.result_paths, dlg.result_width)
+            self.project.set_glyph(code, paths, icon.width if width is None else width)
         except ValueError as e:
             self.project.raw = before
             msg.warn(self, 'ใช้รูปไม่ได้', str(e))
-            return
+            return False
         self._commit(before)
-        self.model.refresh_code(icon.code)
+        self.model.refresh_code(code)
         self.changed(reload=False)
         self.show_selection()
+        return True
+
+    def _ask_new_name(self, title: str) -> str | None:
+        name, ok = QInputDialog.getText(self, title, 'ชื่อคลาส (ไม่ต้องใส่คำนำหน้า)', text='new-icon')
+        name = name.strip()
+        if not ok or not name:
+            return None
+        if not CLASS_NAME.match(name):
+            msg.warn(self, 'ชื่อไม่ถูกต้อง', 'ชื่อคลาสใช้ได้แค่ A-Z a-z 0-9 _ -')
+            return None
+        return name
 
     def new_icon(self):
         if self.project is None:
             return
-        name, ok = QInputDialog.getText(self, 'วาดไอคอนใหม่', 'ชื่อคลาส (ไม่ต้องใส่คำนำหน้า)', text='new-icon')
-        name = name.strip()
-        if not ok or not name:
-            return
-        if not CLASS_NAME.match(name):
-            msg.warn(self, 'ชื่อไม่ถูกต้อง', 'ชื่อคลาสใช้ได้แค่ A-Z a-z 0-9 _ -')
+        name = self._ask_new_name('วาดไอคอนใหม่')
+        if name is None:
             return
         from .editor import GlyphEditor
         dlg = GlyphEditor(self, self.project, None, f'วาดไอคอนใหม่ — {self.project.prefix}{name}', self.model.icons)
@@ -765,6 +789,48 @@ class MainWindow(QMainWindow):
             return
         self._add_items([IconData(name=name, paths=dlg.result_paths, width=dlg.result_width,
                                   tags=[name], source='วาดในโปรแกรม')])
+
+    def pixel_icon(self, code: int | None = None, new: bool = False):
+        """ตัววาดแบบพิกเซล (ทดลอง) — new = วาดไอคอนใหม่ ไม่งั้นแก้ไอคอน code (หรือที่เลือกอยู่)"""
+        if self.project is None:
+            return
+        from .pixel_editor import PixelEditor
+        if new:
+            name = self._ask_new_name('วาดแบบพิกเซล')
+            if name is None:
+                return
+            dlg = PixelEditor(self, self.project, None, f'วาดแบบพิกเซล — {self.project.prefix}{name}')
+            if dlg.exec() != QDialog.DialogCode.Accepted:
+                return
+            self._add_items([IconData(name=name, paths=dlg.result_paths, width=dlg.result_width,
+                                      grid=dlg.result_grid, tags=[name], source='วาดแบบพิกเซล')])
+            target = self.selected_icons()
+            if dlg.edit_after and len(target) == 1:
+                self.edit_glyph(target[0].code)
+            return
+        icons = self.selected_icons() if code is None else [self.project.find(code)]
+        if len(icons) != 1 or icons[0] is None:
+            return
+        icon = icons[0]
+        dlg = PixelEditor(self, self.project, icon, f'แก้แบบพิกเซล — {self.project.prefix}{icon.name}')
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        if self.apply_glyph(icon.code, dlg.result_paths, dlg.result_width) and dlg.edit_after:
+            self.edit_glyph(icon.code)
+
+    def compare_icons(self):
+        if self.project is None:
+            return
+        try:
+            import pathops  # noqa: F401
+            from .compare_dialog import CompareDialog
+        except ImportError as e:
+            msg.error(self, 'เปรียบเทียบไม่ได้', f'ขาดไลบรารี ({e.name}) — ติดตั้งด้วย install.sh')
+            return
+        codes = [i.code for i in self.selected_icons()[:2]]
+        dlg = CompareDialog(self, self.project, codes, self.settings.ref_font,
+                            apply=lambda code, paths: self.apply_glyph(code, paths), undo=self.undo)
+        dlg.exec()
 
     def duplicate_selected(self):
         icons = self.selected_icons()

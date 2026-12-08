@@ -286,6 +286,7 @@ class DetailsPanel(QWidget):
     tags_edited = Signal(int, list)
     hit_activated = Signal(object)          # scanner.Hit
     edit_requested = Signal(int)            # codepoint ที่จะเปิดตัวแก้รูป
+    pixel_requested = Signal(int)           # codepoint ที่จะเปิดตัววาดแบบพิกเซล
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -315,6 +316,12 @@ class DetailsPanel(QWidget):
         theme.bind(self.edit_button, 'pen-tool', 'on_accent')
         self.edit_button.setToolTip('เปิดตัวแก้รูป (Ctrl+E หรือดับเบิลคลิกไอคอน)')
         self.edit_button.clicked.connect(lambda: self.icon and self.edit_requested.emit(self.icon.code))
+        self.pixel_button = QToolButton()
+        theme.bind(self.pixel_button, 'grid-3x3')
+        self.pixel_button.setIconSize(QSize(20, 20))
+        self.pixel_button.setToolTip('แก้แบบพิกเซล (ทดลอง) — วาดเป็นช่อง ๆ แล้วแปลงเป็นเส้นให้เอง')
+        self.pixel_button.clicked.connect(lambda: self.icon and self.pixel_requested.emit(self.icon.code))
+        samples.addWidget(self.pixel_button, 0, Qt.AlignmentFlag.AlignBottom)
         samples.addWidget(self.edit_button, 0, Qt.AlignmentFlag.AlignBottom)
         body.addLayout(samples)
 
@@ -378,7 +385,7 @@ class DetailsPanel(QWidget):
         body.addWidget(self.hits, 10)
         body.addStretch(1)
 
-        self.fields = [self.names, self.tags, copy_class, copy_code, self.edit_button]
+        self.fields = [self.names, self.tags, copy_class, copy_code, self.edit_button, self.pixel_button]
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(card)

@@ -116,6 +116,36 @@ result at once: black/white threshold (automatic Otsu or a slider), invert (auto
 detail (smooth/normal/fine), crop to fill the icon box (64/1024 margin like the set). Transparency counts as white.
 Uses vtracer (MIT/Apache-2.0), then the same SVG importer. Photos and multi-colour pictures give only a black/white silhouette.
 
+### Pixel drawing (experimental)
+
+Ctrl+Shift+P (new icon) or Ctrl+Shift+E / the grid button next to "Edit" (selected icon). Draw in cells like a bitmap and
+the program turns it into outlines. The vector editor stays as it is, and "Continue as outlines" opens it afterwards.
+
+- Tools: pencil (B), eraser (E), line (L), rectangle (R), ellipse (O), fill (G). Left button paints, right button erases.
+- Filled/outline (F), left-right mirror (M), rotate [ ], flip H V, invert I, arrow keys move the whole picture.
+- Zoom with Ctrl+wheel, Ctrl+= Ctrl+- Ctrl+0. Undo/redo Ctrl+Z, Ctrl+Shift+Z. Grids of 12–64 cells over the icon height.
+- Two conversions with a live preview: **square edges** (exactly the painted cells) or **smooth edges** (straight
+  diagonals, rounded corners and circles; corners whose sides are both 2+ cells long stay sharp; smoothness 1–6).
+- Editing an existing icon rasterises it (cells at least half covered) and shows the original faintly underneath; detail
+  smaller than a cell is lost. Changing the grid before any edit re-rasterises from the outlines. Existing icons keep their
+  grid; new ones get grid = rows, so the font baseline falls on a grid line.
+
+### Compare shapes
+
+Ctrl+Shift+C (select two icons first to compare those). Answers: same size? same position? do they overlay exactly?
+
+- **Pair**: choose A and B from this set or from a file (font, named from the CSS next to it; selection.json; SVG; zip).
+  View as transparent overlay, difference (A only, B only, both) or side by side, with boxes, centres and the baseline.
+- Results: bounding-box size (within 1% = same), centre offset (within 4/1024 = same), overlap (98% of the union =
+  exact), ink weight, advance width.
+- **Fit A to B** (when A is in this set): size and position, size only or position only; keep proportions or stretch.
+  Undoable.
+- **Whole set**: compare every icon with another font or set (defaults to the reference font in the set settings),
+  matched by codepoint or name, worst first; click a row to open the pair.
+- Coordinates are where the font draws (baseline grid shift applied); areas are measured after merging overlaps (holes
+  count as empty); overlap is measured on anti-aliased rasters, because path booleans (pathops) fail on shapes whose
+  edges coincide.
+
 ## Commands
 
 ```bash
@@ -197,3 +227,4 @@ Chrome or picosvg are missing.
 4. **Glyph editor** (done)
 5. **AI through OpenRouter: names/keywords, text-to-icon, image-to-outlines** (done)
 6. **Trace images to icons, no AI** (done)
+7. **Shape comparison (pair / whole set) and pixel drawing (experimental)** (done)
