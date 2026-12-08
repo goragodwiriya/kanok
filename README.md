@@ -27,7 +27,7 @@ existing fonts, edit shapes, compare two sets, then build WOFF2 + TTF + CSS read
 [Releases](https://github.com/goragodwiriya/kanok/releases/latest), then
 
 ```bash
-sudo apt install ./kanok_1.0.0_amd64.deb
+sudo apt install ./kanok_1.1.0_amd64.deb
 ```
 
 The package carries its own Python and Qt in `/usr/lib/kanok` and leaves the system Python alone. Open "Kanok" from the
@@ -277,6 +277,7 @@ OTS check). Without the variable, Chrome or picosvg those suites are skipped. We
 6. **Trace images to icons, no AI** (done)
 7. **Shape comparison (pair / whole set) and pixel drawing** (done)
 8. **SVG/PNG/ICO export, .deb package and website** (done, 1.0.0)
+9. **IcoMoon-style CSS owned whole by Kanok and a single-file icon demo page** (done, 1.1.0)
 
 ## License
 

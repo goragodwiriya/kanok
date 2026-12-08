@@ -1,4 +1,4 @@
-.TH KANOK 1 "December 2026" "Kanok 1.0.0" "User Commands"
+.TH KANOK 1 "December 2026" "Kanok 1.1.0" "User Commands"
 .SH NAME
 kanok \- draw, import and build icon fonts
 .SH SYNOPSIS
@@ -31,17 +31,22 @@ Create an empty icon set.
 Import icons from SVG files, folders, ZIP packs, fonts or another selection.json.
 .TP
 .BI "preview " selection.json
-Write an HTML page showing every icon.
+Write an HTML page showing every icon, drawn from the source paths.
+.TP
+.BI "demo " "selection.json " "\-o " index.html
+Write the icon demo page: one HTML file with the font embedded.
 .TP
 .BI "build " selection.json
-Build TTF, WOFF2 and CSS into an output folder.
+Build TTF, WOFF2, CSS and the demo page into an output folder.
 .TP
 .BI "verify " "selection.json " "\-\-ref\-font " font.ttf
 Build, then compare against the font in use.
 .TP
 .BI "deploy " "selection.json " "\-\-css " fonts.css
-Verify, write the fonts and replace only the generated block in the CSS
-(shows the plan; add \-\-yes to write).
+Verify, then write the fonts, the CSS (the whole file, or only the generated
+block when hand-written rules are mixed in) and the demo page
+(\-\-demo, default index.html next to the CSS).
+Shows the plan; add \-\-yes to write.
 .TP
 .BI "export " "selection.json " "\-o " folder
 Export icons as SVG, PNG or ICO.

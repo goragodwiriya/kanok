@@ -1,3 +1,15 @@
+kanok (1.1.0) stable; urgency=medium
+
+  * The generated CSS is a whole file laid out like IcoMoon's style.css,
+    with one shared rule for every icon class inside :where().
+  * Deploy writes the whole CSS file once nothing hand-written is left
+    outside the BEGIN/END block.
+  * New single-file icon demo page with the font embedded: search, size,
+    light/dark theme, click to copy. Deploy and build always write it;
+    "kanok demo" writes it on its own.
+
+ -- Goragod Wiriya <2264492+goragodwiriya@users.noreply.github.com>  Tue, 08 Dec 2026 15:00:00 +0700
+
 kanok (1.0.0) stable; urgency=medium
 
   * First public release.
