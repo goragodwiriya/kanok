@@ -147,7 +147,7 @@ class NowJsRoundTripTest(unittest.TestCase):
         self.assertEqual(errors, [])
 
     def test_every_icon_class_matches(self):
-        n = len(self.project.icons)
+        n = sum(len(i.names) for i in self.project.icons)       # รวมชื่อเรียกแทน
         self.assertEqual(self.report.stats['คลาสที่ตรงกับ fonts.css'], f'{n} / {n}')
 
     def test_detects_broken_glyph(self):
