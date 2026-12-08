@@ -58,6 +58,9 @@ class AiConfig:
     vision: bool = False        # โมเดลที่เลือกรับภาพได้ (จากรายชื่อโมเดล)
     effort: str = ''            # ระดับการคิดที่ส่งไป (reasoning.effort) — ว่าง = ไม่ส่ง ใช้ค่าของโมเดล
     checked: str = ''           # รหัสโมเดลที่ vision/effort มาจากรายชื่อจริงแล้ว (ต่างจาก model = ต้องตรวจใหม่)
+    image_model: str = ''       # โมเดลสร้างภาพ (POST /api/v1/images) — ว่าง = ยังไม่ตั้ง
+    image_n: int = 1            # จำนวนภาพสูงสุดต่อคำขอของโมเดลนั้น
+    image_svg: bool = False     # โมเดลส่ง SVG ได้ตรง (ไม่ต้องแปลงจากภาพ)
 
     @property
     def ready(self) -> bool:
@@ -266,6 +269,14 @@ class OpenRouter:
             raise AiError('โมเดลตอบกลับว่าง')
         return Reply(text=text, cost=cost, model=str(data.get('model') or self.model))
 
+    def images(self, body: dict) -> dict:
+        """POST /api/v1/images — ทดสอบจริง 2026-12-07 (เอกสารบางหน้าเขียน /images/generations แต่ path นี้ใช้ได้)"""
+        req = urllib.request.Request(
+            f'{API}/images', data=json.dumps(body).encode('utf-8'), method='POST',
+            headers={'Authorization': f'Bearer {self.api_key}', 'Content-Type': 'application/json',
+                     'X-OpenRouter-Title': APP_TITLE})
+        return _send(req, self.timeout, self.opener)
+
     def ping(self) -> Reply:
         """ทดสอบว่าเรียกโมเดลนี้ได้ (คำขอสั้นมาก ค่าใช้จ่ายแทบเป็นศูนย์)"""
         return self.chat([{'role': 'user', 'content': 'Reply with the single word: ok'}], max_tokens=1000)
@@ -404,3 +415,137 @@ def generate(client: OpenRouter, prompt: str, examples: list[tuple[str, list[str
 
     with ThreadPoolExecutor(max_workers=min(4, max(1, count))) as pool:
         return list(pool.map(one, range(count)))
+
+
+# ---------------------------------------------------------------- สร้างภาพแล้วแปลงเป็นเส้น
+
+@dataclass
+class ImageModelInfo:
+    id: str
+    name: str
+    created: int = 0
+    n_max: int = 1
+    svg: bool = False                   # ส่ง output_format = svg ได้
+
+    def label(self) -> str:
+        return self.name + ('  · ได้ SVG ตรง' if self.svg else '')
+
+
+def parse_image_models(data: dict) -> list[ImageModelInfo]:
+    """GET /api/v1/images/models — supported_parameters เป็น object ระบุค่าที่รับ (ไม่ใช่รายชื่อแบบ /models)"""
+    models = []
+    for m in data.get('data', []):
+        if not isinstance(m, dict) or not m.get('id'):
+            continue
+        params = m.get('supported_parameters') if isinstance(m.get('supported_parameters'), dict) else {}
+        n = params.get('n') if isinstance(params.get('n'), dict) else {}
+        fmt = params.get('output_format') if isinstance(params.get('output_format'), dict) else {}
+        try:
+            n_max = max(1, int(n.get('max') or 1))
+        except (TypeError, ValueError):
+            n_max = 1
+        models.append(ImageModelInfo(id=str(m['id']), name=str(m.get('name') or m['id']),
+                                     created=int(m.get('created') or 0), n_max=n_max,
+                                     svg='svg' in (fmt.get('values') or [])))
+    return sorted(models, key=lambda x: x.name.lower())
+
+
+def list_image_models(timeout: float = 30, opener=urllib.request.urlopen) -> list[ImageModelInfo]:
+    req = urllib.request.Request(f'{API}/images/models', headers={'X-OpenRouter-Title': APP_TITLE})
+    return parse_image_models(_send(req, timeout, opener))
+
+
+def image_price(model: str, timeout: float = 30, opener=urllib.request.urlopen) -> float | None:
+    """ราคาต่อภาพ (USD) จาก /images/models/<id>/endpoints — None ถ้าคิดแบบอื่น (ต่อ token/megapixel)"""
+    req = urllib.request.Request(f'{API}/images/models/{model}/endpoints', headers={'X-OpenRouter-Title': APP_TITLE})
+    body = _send(req, timeout, opener)
+    data = body.get('data', body)                       # จริง (2026-12-07): {"id", "endpoints": [...]} ไม่มี data ห่อ
+    endpoints = data.get('endpoints', []) if isinstance(data, dict) else data
+    prices = [float(p['cost_usd']) for ep in endpoints if isinstance(ep, dict) for p in ep.get('pricing') or []
+              if isinstance(p, dict) and p.get('billable') == 'output_image' and p.get('unit') == 'image'
+              and p.get('cost_usd') is not None]
+    return min(prices) if prices else None
+
+
+TESTED_IMAGE_MODELS = ('recraft/recraft-v4.1-flash', 'black-forest-labs/flux-3-image-klein')
+
+
+def pick_image_default(models: list[ImageModelInfo]) -> ImageModelInfo | None:
+    """ทดสอบจริง 2026-12-07 ("shopping cart"): recraft-v4.1-flash ($0.007) และ flux-3-image-klein ($0.008)
+    แปลงเป็นเส้นได้สวย · recraft-v4.1-vector ส่ง SVG ตรงแต่ $0.08 และรูปแปลก
+    เลือกตัวที่ทดสอบแล้วก่อน ไม่มีก็ Recraft flash / Flux klein รุ่นใหม่สุด"""
+    by_id = {m.id: m for m in models}
+    for model_id in TESTED_IMAGE_MODELS:
+        if model_id in by_id:
+            return by_id[model_id]
+    raster = [m for m in models if not m.svg]
+    for test in (lambda m: m.id.startswith('recraft/') and 'flash' in m.id,
+                 lambda m: m.id.startswith('black-forest-labs/flux') and 'klein' in m.id):
+        group = [m for m in raster if test(m)]
+        if group:
+            return max(group, key=lambda m: m.created)
+    pool = raster or models
+    return max(pool, key=lambda m: m.created) if pool else None
+
+
+IMAGE_PROMPT = ('Icon of {subject}. Flat monochrome glyph for an icon font: solid black shapes on a plain white '
+                'background, bold simple geometry, no text, no gradients, no shadows, centered with even margins.')
+THAI = re.compile(r'[\u0e00-\u0e7f]')
+
+
+def english_subject(client: OpenRouter | None, prompt: str) -> tuple[str, float]:
+    """โมเดลสร้างภาพเข้าใจภาษาอังกฤษดีกว่า — คำอธิบายภาษาไทยให้โมเดลแชตแปลสั้น ๆ ก่อน (ไม่มีโมเดลแชต = ใช้ตามเดิม)"""
+    prompt = prompt.strip()
+    if client is None or not THAI.search(prompt):
+        return prompt, 0.0
+    reply = client.chat([{'role': 'user', 'content': 'Translate this icon description into concise English '
+                          f'(at most 12 words). Reply with the translation only.\n\n{prompt}'}],
+                        temperature=0, max_tokens=400)
+    return reply.text.strip().strip('"').splitlines()[0][:200] or prompt, reply.cost
+
+
+def generate_images(client: OpenRouter, prompt: str, model: str, count: int = 4, n_max: int = 1,
+                    svg: bool = False, height: float = 1024, translator: OpenRouter | None = None,
+                    trace_options=None) -> list[Candidate]:
+    """ให้โมเดลสร้างภาพ count ภาพ แล้วแปลงเป็นเส้น (หรือใช้ SVG ตรงถ้าโมเดลส่งได้)"""
+    from . import trace
+    from .importer import svg_to_icon
+    from .project import slug
+    subject, translate_cost = english_subject(translator, prompt)
+    name = slug(subject)[:40] or 'ai-icon'
+    body = {'model': model, 'prompt': IMAGE_PROMPT.format(subject=subject), 'aspect_ratio': '1:1',
+            'response_format': 'b64_json'}
+    if svg:
+        body['output_format'] = 'svg'
+    per_call = max(1, min(count, n_max))
+    calls = [per_call] * (count // per_call) + ([count % per_call] if count % per_call else [])
+
+    def one(n: int) -> list[Candidate]:
+        try:
+            data = client.images({**body, 'n': n})
+        except AiError as e:
+            return [Candidate(error=str(e))] * n
+        items = [d for d in data.get('data', []) if isinstance(d, dict) and d.get('b64_json')]
+        cost = _price((data.get('usage') or {}).get('cost')) / max(1, len(items))
+        out = []
+        for item in items or [{}]:
+            if not item:
+                out.append(Candidate(error='ไม่ได้ภาพกลับมา'))
+                continue
+            try:
+                raw = base64.b64decode(item['b64_json'])
+                source = f'AI ภาพ ({model})'
+                if 'svg' in str(item.get('media_type', '')):
+                    icon = svg_to_icon(raw, name, height, source)
+                else:
+                    icon = trace.image_to_icon(raw, name, height, source, trace_options)
+                out.append(Candidate(icon=icon, cost=cost))
+            except (ValueError, TypeError) as e:
+                out.append(Candidate(error=f'แปลงภาพไม่ได้: {e}', cost=cost))
+        return out
+
+    with ThreadPoolExecutor(max_workers=min(4, len(calls))) as pool:
+        results = [c for group in pool.map(one, calls) for c in group]
+    if results and translate_cost:
+        results[0].cost += translate_cost
+    return results

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QBuffer, QIODevice, QSize, Qt, QThread, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QToolButton,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QPlainTextEdit, QProgressBar, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem,
                                QVBoxLayout)
@@ -92,6 +92,15 @@ class AiSettingsDialog(QDialog):
         self.model_note = styled(QLabel(), role='caption')
         self.model_note.setWordWrap(True)
         self.model.currentTextChanged.connect(self._show_note)
+        self.image_models: list[ai.ImageModelInfo] = []
+        self.image_model = QComboBox()
+        self.image_model.setEditable(True)
+        self.image_model.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.image_model.setEditText(cfg.image_model)
+        self.image_model.setToolTip('ใช้กับ "สร้างภาพ → แปลงเป็นเส้น" — เว้นว่างถ้าไม่ใช้')
+        self.image_model.currentTextChanged.connect(self._show_image_note)
+        self.image_note = styled(QLabel(), role='caption')
+        self.image_note.setWordWrap(True)
         self.status = QLabel(f'key เก็บที่ {ai.CONFIG_FILE} (อ่านได้เฉพาะผู้ใช้นี้) — ไม่ได้ใช้ key ของเว็บ')
         self.status.setWordWrap(True)
         note = QLabel('<small>แนะนำคำค้นต้องใช้โมเดลที่ดูภาพได้ · สร้างไอคอนใช้โมเดลใดก็ได้ที่เขียน SVG ได้ดี '
@@ -101,19 +110,35 @@ class AiSettingsDialog(QDialog):
         form.addRow('API key', key_row)
         form.addRow('โมเดล', model_row)
         form.addRow('', self.model_note)
+        form.addRow('โมเดลสร้างภาพ', self.image_model)
+        form.addRow('', self.image_note)
         form.addRow(self.status)
         form.addRow(note)
         form.addRow(action_buttons(self, 'บันทึก'))
 
     def _load_models(self):
         self.status.setText('กำลังโหลดรายชื่อโมเดล…')
-        job = Job(lambda _p: ai.list_models(), self.parent() or self)
+        job = Job(lambda _p: (ai.list_models(), ai.list_image_models()), self.parent() or self)
         job.done.connect(self._models_loaded)
         job.failed.connect(self.status.setText)
         job.start()
 
-    def _models_loaded(self, models: list[ai.ModelInfo]):
+    def _models_loaded(self, loaded):
+        models, self.image_models = loaded
         self.models = models
+        current = self.image_model.currentText().strip()
+        if not current:
+            best = ai.pick_image_default(self.image_models)
+            current = best.id if best else ''
+        self.image_model.clear()
+        self.image_model.addItem('(ไม่ใช้)', '')
+        for m in self.image_models:
+            self.image_model.addItem(m.label(), m.id)
+        index = self.image_model.findData(current)
+        if index >= 0:
+            self.image_model.setCurrentIndex(index)
+        else:
+            self.image_model.setEditText(current)
         self.status.setText(f'โมเดล {len(models)} รายการ ({sum(m.vision for m in models)} ดูภาพได้)')
         if not self.model.currentText().strip():
             best = ai.pick_default(models)
@@ -142,6 +167,29 @@ class AiSettingsDialog(QDialog):
         self.model_note.setText(info.note() if info else ('กด "โหลดรายชื่อ" เพื่อดูคุณสมบัติและราคาของโมเดล'
                                                           if self.model_id() else ''))
 
+    def image_model_id(self) -> str:
+        index = self.image_model.findText(self.image_model.currentText())
+        value = self.image_model.itemData(index) if index >= 0 else self.image_model.currentText()
+        return '' if value in (None, '(ไม่ใช้)') else str(value).strip()
+
+    def _show_image_note(self, *_):
+        model = self.image_model_id()
+        info = next((m for m in self.image_models if m.id == model), None)
+        if not model:
+            self.image_note.setText('')
+            return
+        if info is None:
+            self.image_note.setText('กด "โหลดรายชื่อ" เพื่อดูคุณสมบัติและราคา')
+            return
+        kind = 'ส่ง SVG ตรง' if info.svg else 'ได้ภาพแล้วแปลงเป็นเส้น'
+        self.image_note.setText(f'{kind} · ขอได้ครั้งละ {info.n_max} ภาพ · กำลังดูราคา…')
+        job = Job(lambda _p: ai.image_price(model), self.parent() or self)
+        job.done.connect(lambda price: self.image_model_id() == model and self.image_note.setText(
+            f'{kind} · ขอได้ครั้งละ {info.n_max} ภาพ · ' + (f'${price:.3f} ต่อภาพ' if price is not None
+                                                          else 'คิดราคาตาม token')))
+        job.failed.connect(lambda _m: self.image_note.setText(f'{kind} · ขอได้ครั้งละ {info.n_max} ภาพ'))
+        job.start()
+
     def _test(self):
         cfg = self.values()
         if not cfg.ready:
@@ -168,12 +216,21 @@ class AiSettingsDialog(QDialog):
     def values(self) -> ai.AiConfig:
         model = self.model_id()
         info = self._info()
+        image = self.image_model_id()
+        image_info = next((m for m in self.image_models if m.id == image), None)
+        if image_info is not None:
+            image_n, image_svg = image_info.n_max, image_info.svg
+        elif image == self.cfg.image_model:
+            image_n, image_svg = self.cfg.image_n, self.cfg.image_svg
+        else:
+            image_n, image_svg = 1, False
+        extra = {'image_model': image, 'image_n': image_n, 'image_svg': image_svg}
         if info is not None:
             return ai.AiConfig(api_key=self.key.text().strip(), model=model, vision=info.vision,
-                               effort=info.quick_effort, checked=model)
+                               effort=info.quick_effort, checked=model, **extra)
         same = model == self.cfg.model
         return ai.AiConfig(api_key=self.key.text().strip(), model=model, vision=same and self.cfg.vision,
-                           effort=self.cfg.effort if same else '', checked=self.cfg.checked if same else '')
+                           effort=self.cfg.effort if same else '', checked=self.cfg.checked if same else '', **extra)
 
 
 class SuggestDialog(QDialog):
@@ -276,11 +333,13 @@ class SuggestDialog(QDialog):
 class GenerateDialog(QDialog):
     """สร้างไอคอนจากข้อความ — ขอหลายแบบพร้อมกัน เลือกหนึ่งแบบไปเพิ่มเป็นไอคอนใหม่ (แก้รูปต่อได้)"""
 
-    def __init__(self, parent, project: Project, examples: list[Icon], client, job_parent):
+    def __init__(self, parent, project: Project, examples: list[Icon], client, job_parent,
+                 cfg: ai.AiConfig | None = None):
         super().__init__(parent)
         self.setWindowTitle('สร้างไอคอนด้วย AI')
-        self.resize(900, 640)
+        self.resize(900, 660)
         self.project, self.examples, self.client, self.job_parent = project, examples, client, job_parent
+        self.cfg = cfg or ai.AiConfig()
         self.candidates: list[ai.Candidate] = []
         self.edit_after = False
         self.prompt = QPlainTextEdit()
@@ -293,7 +352,22 @@ class GenerateDialog(QDialog):
         theme.bind(self.generate_btn, 'wand-sparkles', 'on_accent')
         self.generate_btn.setDefault(True)
         self.generate_btn.clicked.connect(self.start)
+        self.mode_svg = styled(QToolButton(), chip=True)
+        self.mode_svg.setText('AI เขียน SVG')
+        self.mode_svg.setToolTip(f'โมเดลแชตเขียนเส้นโดยตรง ใช้ไอคอนในชุดเป็นตัวอย่างสไตล์ — {self.cfg.model or "ยังไม่ตั้ง"}')
+        self.mode_image = styled(QToolButton(), chip=True)
+        self.mode_image.setText('สร้างภาพ → แปลงเป็นเส้น')
+        self.mode_image.setToolTip('โมเดลสร้างภาพวาดก่อน แล้วแปลงเป็นเส้น — เหมาะกับรูปซับซ้อน '
+                                   f'({self.cfg.image_model or "ยังไม่ตั้งโมเดลสร้างภาพ"})')
+        for chip in (self.mode_svg, self.mode_image):
+            chip.setCheckable(True)
+            chip.setAutoExclusive(True)
+        self.mode_svg.setChecked(True)
+        self.mode_image.setEnabled(bool(self.cfg.image_model))
         top = QHBoxLayout()
+        top.addWidget(self.mode_svg)
+        top.addWidget(self.mode_image)
+        top.addSpacing(12)
         top.addWidget(QLabel('จำนวนแบบ'))
         top.addWidget(self.count)
         top.addStretch()
@@ -341,10 +415,15 @@ class GenerateDialog(QDialog):
             self.status.setText('พิมพ์คำอธิบายก่อน')
             return
         examples = [(i.name, i.paths, i.width) for i in self.examples]
-        count, height = self.count.value(), self.project.height
+        count, height, cfg, client = self.count.value(), self.project.height, self.cfg, self.client
         self.generate_btn.setEnabled(False)
-        self.status.setText(f'กำลังสร้าง {count} แบบ… (อาจใช้เวลาครึ่งนาทีถึงหลายนาที)')
-        self.job = Job(lambda _p: ai.generate(self.client, prompt, examples, count, height), self.job_parent)
+        self.status.setText(f'กำลังสร้าง {count} แบบ… (อาจใช้เวลาหลายวินาทีถึงนาที)')
+        if self.mode_image.isChecked():
+            self.job = Job(lambda _p: ai.generate_images(
+                client, prompt, cfg.image_model, count, cfg.image_n, cfg.image_svg, height,
+                translator=client if cfg.model else None), self.job_parent)
+        else:
+            self.job = Job(lambda _p: ai.generate(client, prompt, examples, count, height), self.job_parent)
         self.job.done.connect(self._done)
         self.job.failed.connect(self._failed)
         self.job.start()

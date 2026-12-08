@@ -32,7 +32,9 @@ APP_ID = 'vector-font'
 APP_DIR = Path(__file__).resolve().parent.parent
 APP_ICON_FILE = APP_DIR / 'assets' / 'icon.svg'
 NOWJS_SELECTION = Path('/mnt/Server/htdocs/now.js/adminframework/Now/css/selection.json')
-IMPORT_FILTER = 'ไอคอนและฟอนต์ (*.svg *.zip *.ttf *.otf *.woff *.woff2 *.json);;ทุกไฟล์ (*)'
+IMPORT_FILTER = ('ไอคอน ฟอนต์ และภาพ (*.svg *.zip *.ttf *.otf *.woff *.woff2 *.json *.png *.jpg *.jpeg *.webp);;'
+                 'ทุกไฟล์ (*)')
+IMAGE_LIKE = {'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'}
 FONT_LIKE = {'.ttf', '.otf', '.woff', '.woff2', '.json'}
 MAX_UNDO = 50
 MAX_RECENT = 10
@@ -149,6 +151,8 @@ class MainWindow(QMainWindow):
         self.act_edit_glyph = self._action('แก้รูป…', lambda: self.edit_glyph(), 'Ctrl+E', 'pen-tool',
                                            'แก้รูปไอคอนที่เลือก (ดับเบิลคลิกไอคอนก็ได้)')
         self.act_new_icon = self._action('วาดไอคอนใหม่…', self.new_icon, 'Ctrl+Shift+N', 'shapes')
+        self.act_trace = self._action('แปลงภาพเป็นไอคอน…', lambda: self.trace_image(), 'Ctrl+Shift+T', 'image-plus',
+                                      'แปลงภาพ (โลโก้ PNG/JPG หรือภาพในคลิปบอร์ด) เป็นไอคอนเส้น')
         self.act_duplicate = self._action('ทำสำเนา', self.duplicate_selected, 'Ctrl+D', 'copy',
                                           'ทำสำเนาไอคอนที่เลือกเป็นไอคอนใหม่ (codepoint ใหม่)')
         self.act_select_all = self._action('เลือกทั้งหมด', lambda: self.view.selectAll(),
@@ -172,6 +176,7 @@ class MainWindow(QMainWindow):
                                             'อธิบายเป็นข้อความ ให้ AI วาดหลายแบบ แล้วเลือกเพิ่มเป็นไอคอนใหม่')
         self.act_about = self._action('เกี่ยวกับ', self.about, icon='info')
         self.project_actions = [self.act_save, self.act_save_as, self.act_import, self.act_import_dir, self.act_new_icon,
+                                self.act_trace,
                                 self.act_scan, self.act_preview, self.act_build, self.act_verify,
                                 self.act_settings, self.act_select_all, self.act_find, self.act_ai_generate]
         self.theme_group = QActionGroup(self)
@@ -193,7 +198,7 @@ class MainWindow(QMainWindow):
         theme.bind(self.recent_menu.menuAction(), 'history')
         m.addActions([self.act_save, self.act_save_as])
         m.addSeparator()
-        m.addActions([self.act_import, self.act_import_dir, self.act_new_icon, self.act_duplicate])
+        m.addActions([self.act_import, self.act_import_dir, self.act_trace, self.act_new_icon, self.act_duplicate])
         m.addSeparator()
         m.addActions([self.act_scan, self.act_unknown, self.act_preview, self.act_verify, self.act_build])
         m.addSeparator()
@@ -252,7 +257,8 @@ class MainWindow(QMainWindow):
         row.addLayout(names)
         row.addStretch(1)
         self.header_tools = []
-        for group in ((self.act_import, self.act_new_icon, self.act_edit_glyph, self.act_duplicate, self.act_delete),
+        for group in ((self.act_import, self.act_trace, self.act_new_icon, self.act_edit_glyph, self.act_duplicate,
+                       self.act_delete),
                       (self.act_undo, self.act_redo),
                       (self.act_scan, self.act_preview, self.act_verify)):
             for act in group:
@@ -887,10 +893,35 @@ class MainWindow(QMainWindow):
         if client is None:
             return
         from .ai_dialogs import GenerateDialog
-        dlg = GenerateDialog(self, self.project, self.ai_examples(), client, self)
+        dlg = GenerateDialog(self, self.project, self.ai_examples(), client, self, ai.load_config())
         if dlg.exec() != QDialog.DialogCode.Accepted or dlg.selected() is None:
             return
         self._add_items([dlg.selected().icon])
+        if dlg.edit_after and len(self.selected_icons()) == 1:
+            self.edit_glyph(self.selected_icons()[0].code)
+
+    def trace_image(self, path: Path | None = None):
+        """หน้าต่างแปลงภาพเป็นไอคอน (ไม่ใช้ AI) — path = เปิดพร้อมภาพนี้"""
+        if self.project is None:
+            return
+        try:
+            from .trace_dialog import TraceDialog
+            import vtracer  # noqa: F401
+        except ImportError as e:
+            msg.error(self, 'แปลงภาพไม่ได้', f'ขาดไลบรารี ({e.name}) — ติดตั้งด้วย install.sh')
+            return
+        data = None
+        if path is not None:
+            try:
+                data = path.read_bytes()
+            except OSError as e:
+                msg.error(self, 'อ่านภาพไม่ได้', str(e))
+                return
+        from .project import slug
+        dlg = TraceDialog(self, self.project, data, slug(path.stem) if path else '', str(path) if path else '')
+        if dlg.exec() != QDialog.DialogCode.Accepted or dlg.icon is None:
+            return
+        self._add_items([dlg.icon])
         if dlg.edit_after and len(self.selected_icons()) == 1:
             self.edit_glyph(self.selected_icons()[0].code)
 
@@ -936,6 +967,9 @@ class MainWindow(QMainWindow):
             from .importer import import_sources
         except ImportError as e:
             msg.error(self, 'นำเข้าไม่ได้', f'ขาดไลบรารี ({e.name}) — ติดตั้งด้วย install.sh')
+            return
+        if len(paths) == 1 and paths[0].suffix.lower() in IMAGE_LIKE:
+            self.trace_image(paths[0])       # ภาพเดียว: เปิดหน้าต่างแปลงภาพให้ปรับค่าเอง
             return
         keep_codes, names_css = False, []
         if any(p.suffix.lower() in FONT_LIKE for p in paths):

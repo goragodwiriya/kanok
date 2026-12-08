@@ -4,3 +4,4 @@ pillow>=10
 picosvg>=0.22
 skia-pathops>=0.8
 PySide6-Essentials>=6.7
+vtracer>=0.6

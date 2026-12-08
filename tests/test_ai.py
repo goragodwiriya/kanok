@@ -272,6 +272,94 @@ class GenerateTest(unittest.TestCase):
         self.assertIn('Draw this icon: plus sign', user)
 
 
+class ImageModelsTest(unittest.TestCase):
+    """รูปแบบจาก GET /api/v1/images/models และ /images/models/<id>/endpoints ที่เรียกจริง 2026-12-07"""
+    DATA = {'data': [
+        {'id': 'recraft/recraft-v4.1-flash', 'name': 'Recraft flash', 'created': 5,
+         'supported_parameters': {'aspect_ratio': {'type': 'enum', 'values': ['1:1']}, 'n': {'type': 'range', 'min': 1, 'max': 6}}},
+        {'id': 'recraft/recraft-v4.1-vector', 'name': 'Recraft vector', 'created': 6,
+         'supported_parameters': {'output_format': {'type': 'enum', 'values': ['svg']}, 'n': {'type': 'range', 'min': 1, 'max': 6}}},
+        {'id': 'google/some-image', 'name': 'Some', 'created': 9, 'supported_parameters': {}},
+    ]}
+
+    def test_parse_and_pick(self):
+        models = {m.id: m for m in ai.parse_image_models(self.DATA)}
+        self.assertEqual((models['recraft/recraft-v4.1-flash'].n_max, models['recraft/recraft-v4.1-flash'].svg), (6, False))
+        self.assertTrue(models['recraft/recraft-v4.1-vector'].svg)
+        self.assertEqual(models['google/some-image'].n_max, 1)
+        self.assertEqual(ai.pick_image_default(list(models.values())).id, 'recraft/recraft-v4.1-flash')
+        others = [m for m in models.values() if m.id != 'recraft/recraft-v4.1-flash']
+        self.assertEqual(ai.pick_image_default(others).id, 'google/some-image')   # ไม่เลือกตัว SVG ราคาแพง
+
+    def test_price(self):
+        body = {'id': 'recraft/recraft-v4.1-flash', 'endpoints': [{'provider_name': 'Recraft', 'pricing': [
+            {'billable': 'output_image', 'unit': 'image', 'cost_usd': 0.007}]}]}
+        self.assertEqual(ai.image_price('recraft/recraft-v4.1-flash', opener=FakeOpener(body)), 0.007)
+        token = {'id': 'x', 'endpoints': [{'pricing': [{'billable': 'output_image', 'unit': 'token', 'cost_usd': 3e-05}]}]}
+        self.assertIsNone(ai.image_price('x', opener=FakeOpener(token)))
+
+
+def png_bytes() -> bytes:
+    from PIL import Image, ImageDraw
+    img = Image.new('L', (256, 256), 255)
+    ImageDraw.Draw(img).rectangle((40, 60, 216, 196), fill=0)
+    buf = io.BytesIO()
+    img.save(buf, 'PNG')
+    return buf.getvalue()
+
+
+class FakeImageClient(FakeClient):
+    def __init__(self, reply, images):
+        super().__init__(reply)
+        self.images_fn, self.bodies = images, []
+
+    def images(self, body):
+        self.bodies.append(body)
+        return self.images_fn(body)
+
+
+@unittest.skipUnless(HAS_PICOSVG, 'ไม่มี picosvg/vtracer')
+class GenerateImagesTest(unittest.TestCase):
+    def setUp(self):
+        try:
+            import vtracer  # noqa: F401
+        except ImportError:
+            self.skipTest('ไม่มี vtracer')
+
+    def test_translate_batch_and_trace(self):
+        import base64
+        b64 = base64.b64encode(png_bytes()).decode()
+        client = FakeImageClient(lambda m, t: 'Trash can with lid', lambda body: {
+            'data': [{'b64_json': b64, 'media_type': 'image/png'}] * body['n'], 'usage': {'cost': 0.007 * body['n']}})
+        out = ai.generate_images(client, 'ถังขยะมีฝา', 'recraft/recraft-v4.1-flash', count=4, n_max=3,
+                                 translator=client)
+        self.assertEqual([b['n'] for b in client.bodies], [3, 1])                 # ขอได้ครั้งละ 3 → 3 + 1
+        self.assertIn('Trash can with lid', client.bodies[0]['prompt'])            # แปลไทยเป็นอังกฤษก่อน
+        self.assertEqual(client.bodies[0]['aspect_ratio'], '1:1')
+        self.assertNotIn('output_format', client.bodies[0])
+        self.assertEqual(len(out), 4)
+        self.assertTrue(all(c.icon is not None for c in out))
+        self.assertEqual(out[0].icon.name, 'trash-can-with-lid')
+        self.assertAlmostEqual(sum(c.cost for c in out), 0.028 + 0.002)            # ภาพ + ค่าแปล
+
+    def test_svg_output_and_errors(self):
+        import base64
+        svg = base64.b64encode(LUCIDE_PLUS.encode()).decode()
+        client = FakeImageClient(lambda m, t: 'x', lambda body: {'data': [{'b64_json': svg, 'media_type': 'image/svg+xml'}]})
+        out = ai.generate_images(client, 'plus', 'recraft/recraft-v4.1-vector', count=1, svg=True)
+        self.assertEqual(client.bodies[0]['output_format'], 'svg')
+        self.assertIsNotNone(out[0].icon)
+        self.assertEqual(client.calls, [])                                         # อังกฤษอยู่แล้ว ไม่ต้องแปล
+        failing = FakeImageClient(lambda m, t: 'x', lambda body: (_ for _ in ()).throw(ai.AiError('เครดิตไม่พอ')))
+        out = ai.generate_images(failing, 'plus', 'm', count=2, n_max=1)
+        self.assertEqual([c.error for c in out], ['เครดิตไม่พอ', 'เครดิตไม่พอ'])
+
+    def test_images_endpoint(self):
+        opener = FakeOpener({'data': []})
+        ai.OpenRouter('sk-or-k', 'm', opener=opener).images({'model': 'x', 'prompt': 'p'})
+        self.assertEqual(opener.requests[0].full_url, 'https://openrouter.ai/api/v1/images')
+
+
 @unittest.skipUnless(gui is not None and HAS_PICOSVG and HAS_NOWJS, 'ไม่มี PySide6/picosvg หรือ icomoon ของ Now.js')
 class AiWindowTest(unittest.TestCase):
     @classmethod

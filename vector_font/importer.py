@@ -4,6 +4,7 @@
 - SVG ไฟล์เดียว, โฟลเดอร์ (ค้นทุกชั้น), zip ที่มี SVG
 - ฟอนต์ไอคอน .ttf .otf .woff .woff2 (ชื่อไอคอนอ่านจาก CSS ที่มากับฟอนต์ได้)
 - selection.json ของ IcoMoon ชุดอื่น
+- ภาพ .png .jpg .webp ... แปลงเป็นเส้นด้วย trace.py (vtracer)
 
 SVG ทุกไฟล์ผ่าน picosvg: shape → path, ใส่ transform ลงพิกัด, เส้น (stroke) → รูปทึบ, evenodd → nonzero
 แล้วรวมเป็นรูปสีเดียวตามลำดับการวาด: รูปสีขาวลบออก (เจาะรู) สีอื่นรวมเข้า
@@ -33,6 +34,7 @@ from .project import PATH_DATA, IconData, Project, fmt, slug
 MAX_SVG_BYTES = 5 * 1024 * 1024
 MAX_ZIP_MEMBERS = 5000
 FONT_SUFFIXES = {'.ttf', '.otf', '.woff', '.woff2'}
+IMAGE_SUFFIXES = {'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'}
 WHITE = {'white', '#fff', '#ffffff', 'rgb(255,255,255)'}
 _UNSUPPORTED = re.compile(r'<(text|image|foreignObject|filter|mask|pattern)\b')
 _GENERIC_GLYPH = re.compile(r'^(\.notdef|uni[0-9A-Fa-f]{4,6}|u[0-9A-Fa-f]{4,6}|glyph\d*|g\d+|cid\d+)$')
@@ -278,6 +280,9 @@ def import_sources(sources: list[str | Path], height: float = 1024,
                 result.notes.append(note)
             elif path.suffix.lower() == '.json':
                 result.icons += import_selection(path, height)
+            elif path.suffix.lower() in IMAGE_SUFFIXES:
+                from . import trace           # ภาพ: แปลงเป็นเส้นด้วยค่าอัตโนมัติ (ปรับเองได้ในหน้าต่างแปลงภาพ)
+                result.icons.append(trace.image_to_icon(path.read_bytes(), path.stem, height, str(path)))
             else:
                 result.errors.append(f'{path}: ไม่รู้จักชนิดไฟล์')
         except (OSError, ValueError, zipfile.BadZipFile) as e:

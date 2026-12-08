@@ -103,7 +103,18 @@ tokens and image-capable models are shown). Everything else works without it.
 - **Reasoning models**: thinking tokens count toward max_tokens; if a model spends them all, the reply is empty but
   still billed. The app sets `reasoning.effort` from the model's metadata (off when allowed, otherwise the lowest
   supported level). Older settings or hand-typed model ids are checked against the model list before first use.
-- Not done yet: generating from images (image model, then tracing to outlines).
+- **Image → outlines** (an option in the AI generate window): an image model (`POST /api/v1/images`) draws first, then the
+  picture is traced, which suits complex shapes. Thai descriptions are translated to short English by the chat model first;
+  several images come in one request when the model allows. Models that return SVG (Recraft `-vector`) are used as SVG.
+  Tested for real: `recraft/recraft-v4.1-flash` ($0.007/image) and `flux-3-image-klein` ($0.008) work well;
+  `recraft-v4.1-vector` ($0.08) returns SVG but drew poorly.
+
+### Trace an image (no AI)
+
+Ctrl+Shift+T, or drop a single image file on the window. Pick a file or paste from the clipboard, then tune and see the
+result at once: black/white threshold (automatic Otsu or a slider), invert (automatic: dark backgrounds are inverted),
+detail (smooth/normal/fine), crop to fill the icon box (64/1024 margin like the set). Transparency counts as white.
+Uses vtracer (MIT/Apache-2.0), then the same SVG importer. Photos and multi-colour pictures give only a black/white silhouette.
 
 ## Commands
 
@@ -133,6 +144,7 @@ and other CSS files that reference codepoints directly still resolve. Any error 
 | SVG, folders (recursive), zip | Shapes become paths, transforms are applied, strokes become outlines, evenodd becomes nonzero; everything is merged into one colour: white shapes cut holes, other colours are united. The viewBox height becomes the icon height. Warns about text/images, several colours and transparency. |
 | Fonts: .ttf .otf .woff .woff2 | Uses the font's em box from its metrics; when most glyphs fall outside it, the box is centred on the actual glyphs (`--ascent` overrides). Control characters and zero-area glyphs are skipped. Names can come from the font's CSS with `--names-css`. |
 | Another selection.json | Rescaled by height; path data is checked to contain only path characters. |
+| Images: .png .jpg .webp .bmp .gif | Traced to outlines with automatic settings (a single image in the app opens the trace window to tune them). |
 
 - New icons get the codepoint after the highest one ever used (remembered in selection.json under `vectorFont`),
   so deleted codepoints are never reused. `--keep-codes` keeps the source codepoints when they are free.
@@ -155,6 +167,7 @@ Chrome or picosvg are missing.
 
 - Sarabun and Kanit fonts — SIL Open Font License 1.1 (`assets/fonts/OFL-*.txt`), from google/fonts
 - Lucide icons (lucide-static 1.88.0) — ISC (`assets/icons/LICENSE`)
+- vtracer (image tracing, installed with pip) — MIT or Apache-2.0
 
 ## Roadmap
 
@@ -162,4 +175,5 @@ Chrome or picosvg are missing.
 2. **Import: SVG/folders/zip, stroke icons, other icon fonts, selection.json** (done; Fontello is not supported)
 3. **PySide6 UI: icon manager and a usage scanner across projects (multiple font sets)** (done)
 4. **Glyph editor** (done)
-5. **AI through OpenRouter: names/keywords, text-to-icon** (done); image-to-icon (tracing) not done
+5. **AI through OpenRouter: names/keywords, text-to-icon, image-to-outlines** (done)
+6. **Trace images to icons, no AI** (done)
