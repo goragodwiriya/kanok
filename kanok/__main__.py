@@ -5,9 +5,10 @@
   kanok new     <selection.json> --family <ชื่อ> [--prefix icon-]
   kanok add     <selection.json> <แหล่ง...> -o <selection.json> [--keep-codes] [--names-css x.css]
   kanok preview <selection.json> [-o preview.html]
+  kanok demo    <selection.json> [-o index.html] [--css-href fonts.css]
   kanok build   <selection.json> [-o output] [--font-url fonts/]
   kanok verify  <selection.json> --ref-font <ttf> [--ref-css fonts.css] [--uses-css x.css ...] [-o output]
-  kanok deploy  <selection.json> --css <fonts.css> [--fonts-dir dir] [--uses-css x.css ...] [--yes]
+  kanok deploy  <selection.json> --css <fonts.css> [--fonts-dir dir] [--demo index.html] [--uses-css x.css ...] [--yes]
   kanok export  <selection.json> -o <โฟลเดอร์> [--svg] [--png 32 --png 64] [--ico 16 --ico 32] [--icon ชื่อ ...]
 
 build เขียนผลลงโฟลเดอร์ output เท่านั้น ไม่แตะโปรเจ็คที่ใช้ฟอนต์
@@ -95,10 +96,20 @@ def cmd_preview(args) -> int:
     return 0
 
 
+def cmd_demo(args) -> int:
+    from . import demo
+    project = Project.load(args.selection)
+    result = build.build(project)
+    out = Path(args.out or 'index.html')
+    out.write_text(demo.render(project, result.woff2, result.version, args.css_href), encoding='utf-8')
+    print(out)
+    return 0
+
+
 def cmd_deploy(args) -> int:
     from . import deploy
     project = Project.load(args.selection)
-    p = deploy.plan(project, args.css, args.fonts_dir, args.font_url, args.uses_css)
+    p = deploy.plan(project, args.css, args.fonts_dir, args.font_url, args.uses_css, args.demo)
     if p.report is not None:
         print(p.report.render())
         print()
@@ -208,7 +219,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument('-o', '--out')
     p.set_defaults(func=cmd_preview)
 
-    p = sub.add_parser('build', help='สร้าง TTF + WOFF2 + CSS ลงโฟลเดอร์ output')
+    p = sub.add_parser('demo', help='เขียนหน้าตัวอย่างไอคอน (HTML ไฟล์เดียว ฝังฟอนต์ในตัว)')
+    p.add_argument('selection')
+    p.add_argument('-o', '--out', help='ไฟล์ที่จะเขียน (ค่าเริ่มต้น index.html)')
+    p.add_argument('--css-href', default='fonts.css', help='path ของ CSS ที่แสดงในตัวอย่างวิธีใช้')
+    p.set_defaults(func=cmd_demo)
+
+    p = sub.add_parser('build', help='สร้าง TTF + WOFF2 + CSS + หน้าตัวอย่าง ลงโฟลเดอร์ output')
     p.add_argument('selection')
     p.add_argument('-o', '--out', default='output')
     p.add_argument('--font-url', default='fonts/', help='path ของไฟล์ฟอนต์ที่เขียนใน CSS')
@@ -226,10 +243,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument('-o', '--out', help='เขียนผล build ลงโฟลเดอร์นี้เมื่อผ่าน')
     p.set_defaults(func=cmd_verify)
 
-    p = sub.add_parser('deploy', help='นำฟอนต์ไปใช้กับโปรเจ็ค: ตรวจเทียบของเดิม แล้วเขียนฟอนต์ + แทนช่วง BEGIN/END ใน CSS')
+    p = sub.add_parser('deploy', help='นำฟอนต์ไปใช้กับโปรเจ็ค: ตรวจเทียบของเดิม แล้วเขียนฟอนต์ + CSS + หน้าตัวอย่าง')
     p.add_argument('selection')
-    p.add_argument('--css', required=True, help='CSS ของโปรเจ็คที่มีช่วง /* BEGIN kanok <ชื่อ> */ … /* END … */')
+    p.add_argument('--css', required=True,
+                   help='CSS ของโปรเจ็ค — ไฟล์ที่ Kanok สร้าง (เขียนทับทั้งไฟล์) หรือไฟล์ที่มีช่วง '
+                        '/* BEGIN kanok <ชื่อ> */ … /* END … */ (แทนเฉพาะช่วง)')
     p.add_argument('--fonts-dir', help='โฟลเดอร์ฟอนต์ (ค่าเริ่มต้น: fonts/ ข้าง CSS)')
+    p.add_argument('--demo', help='หน้าตัวอย่างไอคอน (ค่าเริ่มต้น: index.html ข้าง CSS)')
     p.add_argument('--font-url', default='fonts/')
     p.add_argument('--uses-css', action='append', default=[], help='CSS อื่นที่อ้าง codepoint ตรง ๆ (ใส่ได้หลายครั้ง)')
     p.add_argument('--yes', action='store_true', help='เขียนไฟล์จริง (ไม่ใส่ = แสดงสิ่งที่จะเปลี่ยนเท่านั้น)')

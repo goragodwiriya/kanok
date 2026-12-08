@@ -133,6 +133,9 @@ class SettingsDialog(QDialog):
         self.font_url = QLineEdit(settings.font_url)
         self.ref_font = PathField(settings.ref_font, filter='ฟอนต์ (*.ttf *.otf *.woff *.woff2)')
         self.ref_css = PathField(settings.ref_css, filter='CSS (*.css)')
+        self.demo_html = PathField(settings.demo_html, filter='HTML (*.html)')
+        self.demo_html.edit.setPlaceholderText('index.html ข้าง CSS')
+        self.demo_html.setToolTip('นำไปใช้กับโปรเจ็คแล้วเขียนหน้านี้ใหม่ทุกครั้ง (HTML ไฟล์เดียว ฝังฟอนต์ในตัว)')
         self.uses_css = QPlainTextEdit('\n'.join(settings.uses_css))
         self.uses_css.setFixedHeight(64)
         self.scan_roots = QPlainTextEdit('\n'.join(settings.scan_roots))
@@ -150,6 +153,7 @@ class SettingsDialog(QDialog):
         form.addRow('ฟอนต์เดิม', self.ref_font)
         form.addRow('CSS ที่กำหนดคลาส', self.ref_css)
         form.addRow('CSS ที่อ้าง codepoint\n(บรรทัดละไฟล์)', self.uses_css)
+        form.addRow('หน้าตัวอย่างไอคอน', self.demo_html)
         form.addRow(styled(QLabel('สแกนการใช้งาน'), role='h3'))
         form.addRow('โฟลเดอร์ที่สแกน\n(บรรทัดละโฟลเดอร์)', self.scan_roots)
         form.addRow('ข้ามโฟลเดอร์ชื่อ', self.skip_dirs)
@@ -162,6 +166,7 @@ class SettingsDialog(QDialog):
             font_url=self.font_url.text() or 'fonts/',
             ref_font=self.ref_font.text(),
             ref_css=self.ref_css.text(),
+            demo_html=self.demo_html.text(),
             uses_css=lines(self.uses_css),
             scan_roots=lines(self.scan_roots),
             skip_dirs=[x.strip() for x in self.skip_dirs.text().split(',') if x.strip()],

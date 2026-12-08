@@ -24,6 +24,7 @@ class ProjectSettings:
     font_url: str = 'fonts/'
     ref_font: str = ''
     ref_css: str = ''
+    demo_html: str = ''         # หน้าตัวอย่างไอคอนที่ deploy เขียน ('' = index.html ข้าง CSS)
     uses_css: list[str] = field(default_factory=list)
     scan_roots: list[str] = field(default_factory=list)
     skip_dirs: list[str] = field(default_factory=lambda: list(DEFAULT_SKIP_DIRS))

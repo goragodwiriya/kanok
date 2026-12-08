@@ -1219,7 +1219,7 @@ class MainWindow(QMainWindow):
         ReportDialog(self, 'ผลตรวจเทียบของเดิม', report.render(), ok=report.ok).exec()
 
     def deploy_font(self):
-        """นำไปใช้: CSS = 'CSS ที่กำหนดคลาส' ในค่าตั้ง · ฟอนต์ = โฟลเดอร์ของ 'ฟอนต์เดิม'"""
+        """นำไปใช้: CSS = 'CSS ที่กำหนดคลาส' ในค่าตั้ง · ฟอนต์ = โฟลเดอร์ของ 'ฟอนต์เดิม' · หน้าตัวอย่าง = 'หน้าตัวอย่างไอคอน'"""
         if not self._check_valid():
             return
         s = self.settings
@@ -1236,7 +1236,7 @@ class MainWindow(QMainWindow):
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             plan = deploy.plan(self.project, s.ref_css, fonts_dir, s.font_url,
-                               [u for u in s.uses_css if Path(u).is_file()])
+                               [u for u in s.uses_css if Path(u).is_file()], s.demo_html or None)
         except (OSError, ValueError) as e:
             QApplication.restoreOverrideCursor()
             msg.error(self, 'นำไปใช้ไม่ได้', str(e))

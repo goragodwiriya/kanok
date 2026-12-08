@@ -17,8 +17,9 @@ existing fonts, edit shapes, compare two sets, then build WOFF2 + TTF + CSS read
   (`contact, email`), as in IcoMoon.
 - **Existing codepoints never change.** New icons are appended; deleted codepoints are not reused.
 - **Builds are reproducible byte for byte**, so the CSS cache-bust (`?xxxxxxxx`) changes only when the font does.
-- **A build writes to the output folder only.** Deploying into a project (`kanok deploy`) is a separate step that
-  always shows what will change before writing, in case the project folder is connected to a live site.
+- **A build writes to the output folder only** (fonts, CSS and the icon demo page). Deploying into a project
+  (`kanok deploy`) is a separate step that always shows what will change before writing, in case the project folder
+  is connected to a live site.
 
 ## Install
 
@@ -193,6 +194,7 @@ kanok new     my.json --family my-icons --prefix mi-
 kanok add     my.json icons/ pack.zip logo.svg -o my.json --preview my.html
 kanok add     my.json glyphicons.ttf --names-css bootstrap.css --keep-codes -o my.json
 kanok preview my.json -o my.html
+kanok demo    my.json -o index.html --css-href fonts.css
 
 # export icon by icon (no type given = SVG)
 kanok export  $N/selection.json -o pictures --svg --png 32 --png 64 --ico 16 --ico 32 \
@@ -222,21 +224,32 @@ and other CSS files that reference codepoints directly still resolve. Any error 
 ### Deploying to a project
 
 ```bash
-kanok deploy  <selection.json> --css <css>/fonts.css [--uses-css x.css ...]          # show what would change
-kanok deploy  <selection.json> --css <css>/fonts.css [--uses-css x.css ...] --yes    # write
+kanok deploy  <selection.json> --css <css>/fonts.css [--demo <css>/index.html] [--uses-css x.css ...]          # show what would change
+kanok deploy  <selection.json> --css <css>/fonts.css [--demo <css>/index.html] [--uses-css x.css ...] --yes    # write
 ```
 
-Or ⋯ → "นำไปใช้กับโปรเจ็ค…" (deploy to project), which takes the CSS and font folder from the set's settings, saves the
-set first and asks for confirmation.
+Or ⋯ → "นำไปใช้กับโปรเจ็ค…" (deploy to project), which takes the CSS, font folder and demo page from the set's
+settings, saves the set first and asks for confirmation.
 
 1. Build, then verify against the project's current `<fonts>/<name>.ttf`; any error writes nothing (glyphs changed
    with the glyph editor and new codepoints are not errors).
-2. Write `<name>.woff2` + `.ttf` and replace **only** the `/* BEGIN kanok <name> */ … /* END … */` block in the CSS;
-   rules outside it are hand-written and untouched. The CSS must contain each marker exactly once.
-3. Old .eot/.svg/.woff files are kept (cached old CSS may still request them). A run with nothing to change writes nothing.
+2. Write `<name>.woff2` + `.ttf`, the CSS and the icon demo page. A run with nothing to change writes nothing.
+3. Old .eot/.svg/.woff files are kept (cached old CSS may still request them).
 
-A CSS file without markers: wrap the generated `.icon-*:before` rules in `/* BEGIN kanok <name> */` …
-`/* END kanok <name> */` once by hand, and keep hand-written rules (shared styles, letter icons) outside the block.
+**The CSS** is laid out like IcoMoon's `style.css`: `@font-face`, one shared rule for every `<prefix>*` class and the
+`.<prefix><name>:before { content }` rules. The shared rule sits on `:before` (text inside the same tag keeps its
+font) and inside `:where()`, so hand-written rules beat it without depending on which file loads first.
+Kanok owns the whole file and rewrites it on every deploy. Keep layout rules, other selectors that use the font's
+codepoints and letter icons in a separate hand-written CSS file.
+
+A CSS file that still mixes in hand-written rules works too: Kanok then replaces **only** the
+`/* BEGIN kanok <name> */ … /* END … */` block (each marker exactly once; wrap the generated rules by hand the
+first time). Once nothing but comments is left outside the block, the next deploy takes over the whole file.
+
+**The demo page** (default `index.html` next to the CSS) is one self-contained HTML file with the font embedded:
+search by name, alias or codepoint, size slider, light/dark theme, click to copy a class or codepoint. It replaces
+IcoMoon's `index.html` + `demo.css` + `demo-files/`. Overwriting a page Kanok did not create is called out in the
+plan before you confirm.
 
 ## Tests
 

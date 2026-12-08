@@ -90,7 +90,7 @@
       <div class="card">
         <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/></svg></div>
         <h3>Build ตรวจ แล้วนำไปใช้</h3>
-        <p>สร้าง WOFF2 + TTF + CSS ได้ไฟล์เดิมทุกไบต์ ตรวจเทียบกับฟอนต์ที่ใช้อยู่ก่อน แล้วแทนเฉพาะช่วงที่สร้างอัตโนมัติใน CSS ของโปรเจ็ค</p>
+        <p>สร้าง WOFF2 + TTF + CSS แบบ IcoMoon ได้ไฟล์เดิมทุกไบต์ ตรวจเทียบกับฟอนต์ที่ใช้อยู่ก่อนนำไปใช้ พร้อมหน้าตัวอย่างไอคอนไฟล์เดียวที่ค้นหาและคัดลอกคลาสได้</p>
       </div>
       <div class="card">
         <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10l-3.1-3.1a2 2 0 0 0-2.814.014L6 21"/><path d="m14 19 3 3v-5.5"/><path d="m17 22 3-3"/><circle cx="9" cy="9" r="2"/></svg></div>
@@ -182,8 +182,11 @@
         ที่มีแค่ <code>@font-face</code> กับ <code>.icon-ชื่อ:before</code></li>
       <li><b>codepoint เดิมไม่เปลี่ยน</b> ไอคอนใหม่ต่อท้าย และไม่เอา codepoint ที่ลบแล้วกลับมาใช้ — หน้าเว็บเดิมจึงไม่พัง</li>
       <li><b>build ซ้ำได้ไฟล์เดิมทุกไบต์</b> ค่า cache-bust ใน CSS เปลี่ยนเฉพาะเมื่อฟอนต์เปลี่ยนจริง</li>
-      <li><b>การนำไปใช้เป็นขั้นตอนแยก</b> ตรวจเทียบกับฟอนต์ที่ใช้อยู่ก่อน แสดงสิ่งที่จะเปลี่ยน แล้วแทนเฉพาะช่วง
-        <code>/* BEGIN kanok … */</code> ใน CSS กฎที่เขียนมือนอกช่วงไม่ถูกแตะ</li>
+      <li><b>การนำไปใช้เป็นขั้นตอนแยก</b> ตรวจเทียบกับฟอนต์ที่ใช้อยู่ก่อน แสดงสิ่งที่จะเปลี่ยน แล้วจึงเขียนฟอนต์ CSS
+        และหน้าตัวอย่างไอคอน</li>
+      <li><b>CSS ที่สร้างมีแต่ของจากชุดไอคอน</b> แบบเดียวกับ <code>style.css</code> ของ IcoMoon กฎร่วมอยู่ใน
+        <code>:where()</code> กฎที่เขียนมือในไฟล์อื่นจึงชนะได้เสมอ ส่วน CSS ที่ยังมีกฎเขียนมือปน โปรแกรมแทนเฉพาะช่วง
+        <code>/* BEGIN kanok … */</code></li>
     </ul>
   </div>
 </section>
@@ -223,10 +226,11 @@ bin/kanok</code></pre>
       <tr><td><code>kanok new my.json --family my-icons --prefix mi-</code></td><td>สร้างชุดไอคอนใหม่</td></tr>
       <tr><td><code>kanok add my.json icons/ pack.zip logo.svg -o my.json</code></td><td>นำเข้าไอคอนจาก SVG โฟลเดอร์ zip ฟอนต์ หรือ selection.json</td></tr>
       <tr><td><code>kanok info my.json</code></td><td>สรุปข้อมูลและปัญหาของชุด</td></tr>
-      <tr><td><code>kanok preview my.json -o my.html</code></td><td>หน้า HTML แสดงไอคอนทั้งชุด</td></tr>
-      <tr><td><code>kanok build my.json -o output</code></td><td>สร้าง WOFF2 + TTF + CSS</td></tr>
+      <tr><td><code>kanok preview my.json -o my.html</code></td><td>หน้า HTML แสดงไอคอนทั้งชุด (วาดจากต้นฉบับ ไว้ตรวจผลการนำเข้า)</td></tr>
+      <tr><td><code>kanok demo my.json -o index.html</code></td><td>หน้าตัวอย่างไอคอนไฟล์เดียว ฝังฟอนต์ในตัว</td></tr>
+      <tr><td><code>kanok build my.json -o output</code></td><td>สร้าง WOFF2 + TTF + CSS + หน้าตัวอย่าง</td></tr>
       <tr><td><code>kanok verify my.json --ref-font old.ttf</code></td><td>build แล้วเทียบกับฟอนต์ที่ใช้อยู่ (มี error = exit 1)</td></tr>
-      <tr><td><code>kanok deploy my.json --css fonts.css [--yes]</code></td><td>แสดงสิ่งที่จะเปลี่ยน แล้วเขียนฟอนต์และแทนช่วงใน CSS เมื่อใส่ <code>--yes</code></td></tr>
+      <tr><td><code>kanok deploy my.json --css fonts.css [--yes]</code></td><td>แสดงสิ่งที่จะเปลี่ยน แล้วเขียนฟอนต์ CSS และหน้าตัวอย่าง เมื่อใส่ <code>--yes</code></td></tr>
       <tr><td><code>kanok export my.json -o pictures --png 32 --ico 16</code></td><td>ส่งออกไอคอนเป็น SVG PNG ICO</td></tr>
     </table>
     </div>

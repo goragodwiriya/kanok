@@ -118,7 +118,9 @@ def file_stem(project: Project) -> str:
 
 
 def write(result: BuildResult, project: Project, out_dir: str | Path) -> list[Path]:
-    """เขียนผลลงโฟลเดอร์ output ตามโครงเดียวกับ Now/css: <stem>.css และ fonts/<stem>.{ttf,woff2}"""
+    """เขียนผลลงโฟลเดอร์ output ตามโครงเดียวกับ Now/css: <stem>.css, fonts/<stem>.{ttf,woff2}
+    และหน้าตัวอย่างไอคอน index.html"""
+    from . import demo
     out = Path(out_dir)
     (out / 'fonts').mkdir(parents=True, exist_ok=True)
     stem = file_stem(project)
@@ -126,6 +128,7 @@ def write(result: BuildResult, project: Project, out_dir: str | Path) -> list[Pa
         out / 'fonts' / f'{stem}.ttf': result.ttf,
         out / 'fonts' / f'{stem}.woff2': result.woff2,
         out / f'{stem}.css': result.css.encode('utf-8'),
+        out / 'index.html': demo.render(project, result.woff2, result.version, f'{stem}.css').encode('utf-8'),
     }
     for path, data in files.items():
         path.write_bytes(data)

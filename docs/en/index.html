@@ -90,7 +90,7 @@
       <div class="card">
         <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/></svg></div>
         <h3>Build, verify, deploy</h3>
-        <p>Byte-for-byte reproducible WOFF2 + TTF + CSS, verified against the font in use, then only the generated block of your CSS is replaced.</p>
+        <p>Byte-for-byte reproducible WOFF2 + TTF + IcoMoon-style CSS, verified against the font in use, plus a single-file icon demo page you can search and copy classes from.</p>
       </div>
       <div class="card">
         <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10l-3.1-3.1a2 2 0 0 0-2.814.014L6 21"/><path d="m14 19 3 3v-5.5"/><path d="m17 22 3-3"/><circle cx="9" cy="9" r="2"/></svg></div>
@@ -184,8 +184,11 @@
         <code>@font-face</code> and <code>.icon-name:before</code> rules.</li>
       <li><b>Existing codepoints never change.</b> New icons are appended and deleted codepoints are not reused, so existing pages keep working.</li>
       <li><b>Builds are reproducible byte for byte</b>, so the CSS cache-bust changes only when the font really changes.</li>
-      <li><b>Deploying is a separate step</b>: it verifies against the font in use, shows what will change, then replaces only the
-        <code>/* BEGIN kanok … */</code> block in your CSS. Hand-written rules outside it are never touched.</li>
+      <li><b>Deploying is a separate step</b>: it verifies against the font in use and shows what will change before writing
+        the fonts, the CSS and the icon demo page.</li>
+      <li><b>The generated CSS holds only what comes from the icon set</b>, like IcoMoon's <code>style.css</code>. Its shared
+        rule sits inside <code>:where()</code>, so hand-written rules in another file always win. In a CSS file that still
+        mixes in hand-written rules, only the <code>/* BEGIN kanok … */</code> block is replaced.</li>
     </ul>
   </div>
 </section>
@@ -223,10 +226,11 @@ bin/kanok             # start the program</code></pre>
       <tr><td><code>kanok new my.json --family my-icons --prefix mi-</code></td><td>Create an empty icon set</td></tr>
       <tr><td><code>kanok add my.json icons/ pack.zip logo.svg -o my.json</code></td><td>Import from SVG, folders, zip, fonts or selection.json</td></tr>
       <tr><td><code>kanok info my.json</code></td><td>Summary and problems of a set</td></tr>
-      <tr><td><code>kanok preview my.json -o my.html</code></td><td>HTML page showing every icon</td></tr>
-      <tr><td><code>kanok build my.json -o output</code></td><td>Build WOFF2 + TTF + CSS</td></tr>
+      <tr><td><code>kanok preview my.json -o my.html</code></td><td>HTML page drawn from the source paths, to check an import</td></tr>
+      <tr><td><code>kanok demo my.json -o index.html</code></td><td>Single-file icon demo page with the font embedded</td></tr>
+      <tr><td><code>kanok build my.json -o output</code></td><td>Build WOFF2 + TTF + CSS + demo page</td></tr>
       <tr><td><code>kanok verify my.json --ref-font old.ttf</code></td><td>Build, then compare with the font in use (errors exit with 1)</td></tr>
-      <tr><td><code>kanok deploy my.json --css fonts.css [--yes]</code></td><td>Show the plan; with <code>--yes</code> write the fonts and replace the CSS block</td></tr>
+      <tr><td><code>kanok deploy my.json --css fonts.css [--yes]</code></td><td>Show the plan; with <code>--yes</code> write the fonts, the CSS and the demo page</td></tr>
       <tr><td><code>kanok export my.json -o pictures --png 32 --ico 16</code></td><td>Export icons as SVG, PNG or ICO</td></tr>
     </table>
     </div>

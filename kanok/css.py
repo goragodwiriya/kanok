@@ -1,8 +1,12 @@
 """สร้างและอ่าน CSS ของฟอนต์ไอคอน
 
-ไฟล์ที่สร้างมีแค่ @font-face กับกฎ .<prefix><ชื่อ>:before { content } เท่านั้น
-สไตล์ร่วม, selector อื่นที่ใช้ codepoint ของฟอนต์ และไอคอนที่เป็นตัวอักษร ต้องอยู่ในไฟล์ที่เขียนมือแยกต่างหาก
-ไฟล์ที่สร้างจึง build ทับได้ทุกครั้งโดยไม่มีอะไรหาย
+ไฟล์ที่สร้างเป็นแบบเดียวกับ style.css ของ IcoMoon: @font-face, กฎพื้นฐานของคลาส <prefix>*
+และกฎ .<prefix><ชื่อ>:before { content } — มีเฉพาะสิ่งที่มาจาก selection.json จึงเขียนทับได้ทุกครั้งโดยไม่มีอะไรหาย
+การจัดวาง, selector อื่นที่ใช้ codepoint ของฟอนต์ และไอคอนที่เป็นตัวอักษร ต้องอยู่ในไฟล์ที่เขียนมือแยกต่างหาก
+
+ไฟล์ปลายทางมีสองแบบ (ดู render_file):
+- ทั้งไฟล์เป็นของโปรแกรม — ขึ้นต้นด้วยหัว HEADER
+- ไฟล์ที่มีกฎเขียนมือปนอยู่ — โปรแกรมแทนเฉพาะช่วง /* BEGIN kanok <ชื่อ> */ … /* END kanok <ชื่อ> */
 """
 from __future__ import annotations
 
@@ -23,26 +27,60 @@ def escape(code: int) -> str:
     return f'\\{code:x}'
 
 
-def generate(project: Project, version: str, font_url: str = 'fonts/', header: bool = True) -> str:
+HEADER = '/* สร้างโดย Kanok'      # บรรทัดแรกของไฟล์ที่โปรแกรมเป็นเจ้าของทั้งไฟล์
+
+
+def base_rule(project: Project) -> list[str]:
+    """สไตล์ร่วมของทุกไอคอน (แบบ IcoMoon) แต่ใส่ที่ :before เพื่อไม่ให้ข้อความในแท็กเดียวกันเปลี่ยนฟอนต์
+
+    :where() ทำให้ specificity เป็น 0 — กฎที่เขียนมือ เช่น ไอคอนตัวอักษร .icon-bold:before { font-family: Arial !important }
+    ชนะได้เสมอโดยไม่ขึ้นกับลำดับการโหลดไฟล์
+    """
+    p = project.prefix
+    return [
+        f':where([class^="{p}"], [class*=" {p}"]):before {{',
+        f"  font-family: '{project.family}' !important;",
+        '  speak: never;',
+        '  font-style: normal;',
+        '  font-weight: normal;',
+        '  font-variant: normal;',
+        '  text-transform: none;',
+        '  line-height: 1;',
+        '  -webkit-font-smoothing: antialiased;',
+        '  -moz-osx-font-smoothing: grayscale;',
+        '}',
+    ]
+
+
+def generate(project: Project, version: str, font_url: str = 'fonts/', header: bool = True,
+             font_src: str | None = None) -> str:
+    """font_src: URL ของฟอนต์ที่ใช้แทน <font_url><ชื่อ>.woff2?<version> (หน้าตัวอย่างใช้ data: URI)"""
     family = project.family
     stem = re.sub(r'[^A-Za-z0-9_-]', '', family) or 'icons'
+    src = font_src or f'{font_url}{stem}.woff2?{version}'
     lines = [
-        '/* สร้างโดย Kanok จาก selection.json — ห้ามแก้ไฟล์นี้ด้วยมือ build ใหม่จะเขียนทับ',
-        '   กฎที่เขียนมือ (สไตล์ร่วม, selector อื่น, ไอคอนตัวอักษร) ให้อยู่ในไฟล์อื่น */',
+        f'{HEADER} จาก selection.json — ห้ามแก้ด้วยมือ deploy ครั้งต่อไปจะเขียนทับทั้งไฟล์',
+        '   การจัดวาง, selector อื่นที่ใช้รูปในฟอนต์ และไอคอนตัวอักษร ให้เขียนในไฟล์อื่น */',
     ] if header else []
     lines += [
         '@font-face {',
         f"  font-family: '{family}';",
-        f"  src: url('{font_url}{stem}.woff2?{version}') format('woff2');",
+        f"  src: url('{src}') format('woff2');",
         '  font-weight: normal;',
         '  font-style: normal;',
         '  font-display: swap;',
         '}',
     ]
+    lines += base_rule(project)
     for icon in project.icons:
         selectors = ',\n'.join(f'.{project.prefix}{name}:before' for name in icon.names)
         lines += [f'{selectors} {{', f'  content: "{escape(icon.code)}";', '}']
     return '\n'.join(lines) + '\n'
+
+
+def is_generated(text: str) -> bool:
+    """ไฟล์ทั้งไฟล์เป็นของโปรแกรม (ขึ้นต้นด้วย HEADER)"""
+    return text.lstrip('\ufeff \t\r\n').startswith(HEADER)
 
 
 def markers(project: Project, tool: str = 'kanok') -> tuple[str, str]:
@@ -58,16 +96,46 @@ def block(project: Project, version: str, font_url: str = 'fonts/') -> str:
     return f'{begin}\n{generate(project, version, font_url, header=False)}{end}'
 
 
-def replace_block(text: str, project: Project, version: str, font_url: str = 'fonts/') -> str:
-    """แทนเฉพาะช่วง BEGIN/END — ไม่พบช่วงนี้ไม่แก้อะไร (ต้องใส่ตัวกั้นในไฟล์เองครั้งแรก)"""
+def _find_block(text: str, project: Project) -> tuple[int, int] | None:
+    """ตำแหน่ง (ต้น, ท้าย) ของช่วง BEGIN/END — ต้องมีอย่างละหนึ่งครั้ง ไม่อย่างนั้น None"""
     for tool in ('kanok', *LEGACY_TOOLS):
         begin, end = markers(project, tool)
         start, stop = text.find(begin), text.find(end)
         if start >= 0 and stop > start and text.count(begin) == 1 and text.count(end) == 1:
-            return text[:start] + block(project, version, font_url) + text[stop + len(end):]
+            return start, stop + len(end)
+    return None
+
+
+def _no_block(project: Project) -> ValueError:
     begin, end = markers(project)
-    raise ValueError(f'ไม่พบช่วง {begin} … {end} ใน CSS (ต้องมีอย่างละหนึ่งครั้ง) — '
-                     'ใส่ตัวกั้นครอบกฎไอคอนที่สร้างอัตโนมัติก่อน')
+    return ValueError(f'ไม่พบช่วง {begin} … {end} ใน CSS (ต้องมีอย่างละหนึ่งครั้ง) — '
+                      'ใส่ตัวกั้นครอบกฎไอคอนที่สร้างอัตโนมัติก่อน หรือย้ายกฎที่เขียนมือออกให้โปรแกรมเขียนทั้งไฟล์')
+
+
+def replace_block(text: str, project: Project, version: str, font_url: str = 'fonts/') -> str:
+    """แทนเฉพาะช่วง BEGIN/END — ไม่พบช่วงนี้ไม่แก้อะไร (ต้องใส่ตัวกั้นในไฟล์เองครั้งแรก)"""
+    span = _find_block(text, project)
+    if span is None:
+        raise _no_block(project)
+    return text[:span[0]] + block(project, version, font_url) + text[span[1]:]
+
+
+def render_file(text: str | None, project: Project, version: str, font_url: str = 'fonts/') -> str:
+    """เนื้อหาใหม่ของ CSS ปลายทาง (text = เนื้อหาเดิม, None = ยังไม่มีไฟล์)
+
+    เขียนทั้งไฟล์เมื่อ: ยังไม่มีไฟล์ · ไฟล์ขึ้นต้นด้วย HEADER · มีช่วง BEGIN/END แต่นอกช่วงมีแค่คอมเมนต์
+    (ย้ายกฎที่เขียนมือออกไปแล้ว — deploy ครั้งนั้นจะเปลี่ยนไฟล์เป็นของโปรแกรมทั้งไฟล์)
+    มีกฎที่เขียนมือนอกช่วง BEGIN/END → แทนเฉพาะช่วง · ไม่มีทั้งหัวและช่วง → ผิดพลาด ไม่แตะไฟล์
+    """
+    if text is None or is_generated(text):
+        return generate(project, version, font_url)
+    span = _find_block(text, project)
+    if span is None:
+        raise _no_block(project)
+    outside = text[:span[0]] + text[span[1]:]
+    if not _COMMENT.sub('', outside).strip():
+        return generate(project, version, font_url)
+    return text[:span[0]] + block(project, version, font_url) + text[span[1]:]
 
 
 @dataclass
