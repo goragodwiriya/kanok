@@ -168,11 +168,16 @@ are remembered. A single PNG size gets no size suffix.
 Ctrl+Shift+C (select two icons first to compare those). Answers: same size? same position? do they overlay exactly?
 
 - **Pair**: choose A and B from this set or from a file (font, named from the CSS next to it; selection.json; SVG; zip).
-  View as transparent overlay, difference (A only, B only, both) or side by side, with boxes, centres and the baseline.
+  View as transparent overlay, difference (A only, B only, both) or side by side, with boxes, centres and the baseline,
+  a grid over the glyph box (8–64 cells, defaulting to the grid the set uses most) and the glyph box centre lines: a
+  shape whose centre cross sits on them is truly centred.
 - Results: bounding-box size (within 1% = same), centre offset (within 4/1024 = same), overlap (98% of the union =
-  exact), ink weight, advance width.
-- **Fit A to B** (when A is in this set): size and position, size only or position only; keep proportions or stretch.
-  Undoable.
+  exact), ink weight, advance width, and how far each shape sits from the centre of the glyph box (within 4/1024 =
+  centred).
+- **Fit** either side, as long as it is an icon in this set (the side buttons name the icon that will change; a side
+  loaded from a file cannot be changed): match the other side (size and position, size only or position only; keep
+  proportions or stretch), or centre it in the glyph box (both axes, horizontal only or vertical only; moves without
+  scaling). Undoable. Swapping A and B carries the chosen side with its shape.
 - **Whole set**: compare every icon with another font or set (defaults to the reference font in the set settings),
   matched by codepoint or name, worst first; click a row to open the pair.
 - Coordinates are where the font draws (baseline grid shift applied); areas are measured after merging overlaps (holes

@@ -10,7 +10,7 @@
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from fontTools.pens.areaPen import AreaPen
@@ -240,8 +240,29 @@ def fit(a: Shape, b: Shape, mode: str = 'both', keep_aspect: bool = True) -> Sha
     tx, ty = (bcx, bcy) if mode != 'size' else (acx, acy)
     # ย่อขยายรอบกึ่งกลางของ A แล้ววางกึ่งกลางที่ (tx, ty)
     matrix = (sx, 0, 0, sy, tx - acx * sx, ty - acy * sy)
-    return Shape(label=a.label, paths=transformed(a.paths, matrix), width=a.width, code=a.code,
-                 names=a.names, shift=a.shift)
+    return replace(a, paths=transformed(a.paths, matrix))
+
+
+def center_offset(box, width: float, height: float) -> tuple[float, float]:
+    """กึ่งกลางกรอบรูปห่างจากกึ่งกลางกรอบตัวอักษร (กว้าง = ความกว้างตัวอักษร สูง = ความสูงของชุด) เท่าไร
+    บวก = อยู่ทางขวา/ต่ำกว่ากึ่งกลาง (แกน y ชี้ลง)"""
+    cx, cy = Metrics._center(box)
+    return cx - width / 2, cy - height / 2
+
+
+def is_centered(offset: tuple[float, float]) -> bool:
+    return abs(offset[0]) <= POSITION_TOLERANCE and abs(offset[1]) <= POSITION_TOLERANCE
+
+
+def center(shape: Shape, height: float, axes: str = 'both') -> Shape:
+    """ย้ายรูปให้กึ่งกลางกรอบรูปอยู่ที่กึ่งกลางกรอบตัวอักษร — axes: both | x (แนวนอน) | y (แนวตั้ง)"""
+    path = _skia(shape)
+    if _area(path) <= 0:
+        raise ValueError('รูปว่าง จัดกึ่งกลางไม่ได้')
+    dx, dy = center_offset(tuple(path.bounds), shape.width, height)
+    tx = -dx if axes in ('both', 'x') else 0.0
+    ty = -dy if axes in ('both', 'y') else 0.0
+    return replace(shape, paths=transformed(shape.paths, (1, 0, 0, 1, tx, ty)))
 
 
 def to_icon_paths(shape: Shape) -> list[str]:

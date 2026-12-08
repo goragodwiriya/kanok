@@ -185,17 +185,66 @@ class CompareDialogTest(unittest.TestCase):
         m = dlg.metrics
         self.assertFalse(m.same_size or m.same_position)
         self.assertEqual(dlg.verdict.text(), 'ไม่ตรงกัน')
+        self.assertEqual(dlg.view.grid, 16)                            # ไม่มี grid ในชุด = 16 ช่อง
+        for cells in (0, 64):
+            dlg.grid_combo.setCurrentIndex(dlg.grid_combo.findData(cells))
+            self.assertEqual(dlg.view.grid, cells)
         for mode, chip in dlg.mode_chips.items():
             chip.setChecked(True)
             self.assertFalse(dlg.grab().isNull(), mode)
-        dlg.fit_a()                                                    # small → ขยายและย้ายให้ตรงกับ box
+        self.assertEqual(dlg.fit_target(), 'a')
+        self.assertIn('icon-small', dlg.target_chips['a'].text())       # ปุ่มบอกชื่อไอคอนที่จะถูกปรับ
+        dlg.run_fit()                                                  # small → ขยายและย้ายให้ตรงกับ box
         self.assertEqual(self.p.find(self.b).paths, ['M256 256H768V768H256V256Z'])
         self.assertEqual(dlg.verdict.text(), 'ซ้อนทับกันพอดี')
         self.assertTrue(dlg.undo_btn.isEnabled())
 
+    def test_fit_b_to_a(self):
+        """เลือกสลับฝั่งไว้ (ตัวที่จะแก้อยู่ฝั่ง B) ก็ปรับ B ให้ตรงกับ A ได้ — A ไม่เปลี่ยน"""
+        dlg = CompareDialog(None, self.p, [self.a, self.b], apply=self.apply, undo=lambda: None)
+        dlg.set_fit_target('b')
+        self.assertEqual((dlg.fit_target(), dlg.fit_btn.text(), dlg.fit_to.itemText(0)),
+                         ('b', 'ปรับ B', 'ให้ตรงกับ A'))
+        dlg.swap()                                                     # ตัวที่จะปรับย้ายฝั่งไปพร้อมรูป
+        self.assertEqual((dlg.fit_target(), dlg.picker_a.current().code), ('a', self.b))
+        dlg.swap()
+        self.assertEqual(dlg.fit_target(), 'b')
+        dlg.run_fit()
+        self.assertEqual(self.p.find(self.b).paths, ['M256 256H768V768H256V256Z'])
+        self.assertEqual(self.p.find(self.a).paths, [SQ])
+        self.assertEqual(dlg.picker_b.current().code, self.b)         # ยังเลือกตัวเดิมหลังโหลดชุดใหม่
+
+    def test_center_in_em_box(self):
+        dlg = CompareDialog(None, self.p, [self.a, self.b], apply=self.apply, undo=lambda: None)
+        mark_a, text_a = dlg.center_lines[0]
+        mark_b, text_b = dlg.center_lines[1]
+        self.assertEqual(mark_a.text(), '✓')                           # box อยู่กึ่งกลางกรอบพอดี
+        self.assertIn('อยู่กึ่งกลาง', text_a.text())
+        self.assertEqual(mark_b.text(), '✕')                           # small อยู่มุมซ้ายบน
+        self.assertIn('−384, −384', text_b.text().replace('-', '−'))
+        dlg.set_fit_target('b')
+        dlg.fit_to.setCurrentIndex(dlg.fit_to.findData('center'))
+        self.assertFalse(dlg.keep_aspect.isEnabled())
+        self.assertEqual(dlg.fit_mode.currentData(), 'both')
+        dlg.run_fit()
+        self.assertEqual(self.p.find(self.b).paths, ['M384 384H640V640H384V384Z'])   # ย้ายอย่างเดียว
+        self.assertEqual(dlg.center_lines[1][0].text(), '✓')
+
     def test_fit_needs_own_icon(self):
         dlg = CompareDialog(None, self.p, [self.a, self.b])          # ไม่ส่ง apply = ปรับไม่ได้
         self.assertFalse(dlg.fit_btn.isEnabled())
+        self.assertIsNone(dlg.fit_target())
+
+    def test_side_from_file_cannot_be_fitted(self):
+        """A มาจากไฟล์: ปุ่มปรับ A ปิด แล้วเลือกฝั่ง B ให้เอง"""
+        folder = Path(tempfile.mkdtemp(dir=TMP.name))
+        svg = folder / 'ref.svg'
+        svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><path d="M0 0H512V512H0Z"/></svg>')
+        dlg = CompareDialog(None, self.p, [self.a, self.b], apply=self.apply, undo=lambda: None)
+        self.assertTrue(dlg.picker_a.load_file(svg))
+        self.assertFalse(dlg.target_chips['a'].isEnabled())
+        self.assertEqual(dlg.fit_target(), 'b')
+        self.assertTrue(dlg.fit_btn.isEnabled())
 
     def test_whole_set_against_built_font(self):
         folder = Path(tempfile.mkdtemp(dir=TMP.name))
@@ -265,7 +314,7 @@ class MainWindowPixelCompareTest(unittest.TestCase):
 
         def run(dlg):
             seen['pair'] = (dlg.picker_a.current().code, dlg.picker_b.current().code)
-            dlg.fit_a()
+            dlg.run_fit()
             seen['verdict'] = dlg.metrics.same_position
             dlg.undo_fit()
             return 0

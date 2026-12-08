@@ -1,21 +1,24 @@
 """หน้าต่าง "เปรียบเทียบรูป" — ขนาดเท่ากันไหม ตำแหน่งตรงกันไหม ซ้อนทับกันพอดีไหม
 
 - ทีละคู่: เลือก A และ B จากชุดนี้หรือจากไฟล์ (ฟอนต์ selection.json SVG zip) ดูแบบซ้อนกัน แบบส่วนต่าง หรือวางข้างกัน
-  ปรับ A (ไอคอนในชุดนี้) ให้ขนาด/ตำแหน่งตรงกับ B ได้ ย้อนกลับได้
+  มีเส้นกริดแบ่งกรอบตัวอักษรและเส้นกึ่งกลางกรอบ บอกว่าแต่ละรูปห่างกึ่งกลางกรอบเท่าไร
+  ปรับฝั่งไหนก็ได้ที่เป็นไอคอนในชุดนี้: ให้ขนาด/ตำแหน่งตรงกับอีกฝั่ง หรือจัดไว้กึ่งกลางกรอบ ย้อนกลับได้
 - ทั้งชุด: เทียบทุกไอคอนในชุดกับฟอนต์/ชุดอื่น จับคู่ด้วย codepoint หรือชื่อ เรียงตัวที่ต่างมากสุดขึ้นก่อน
 ตัวเลขทั้งหมดมาจาก compare.py (พิกัดในฟอนต์ สูง = ความสูงของชุด)
 """
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 from fontTools.pens.qtPen import QtPen
 from fontTools.svgLib.path import parse_path
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout,
                                QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QProgressBar, QPushButton,
-                               QStackedWidget, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
+                               QSizePolicy, QStackedWidget, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout,
+                               QWidget)
 
 from . import compare, theme
 from .project import Project
@@ -24,6 +27,7 @@ from .theme import styled
 FILE_FILTER = ('ฟอนต์และชุดไอคอน (*.ttf *.otf *.woff *.woff2 *.json *.zip *.svg);;'
                'ภาพ (*.png *.jpg *.jpeg *.webp);;ทุกไฟล์ (*)')
 SOURCE_ROLE = Qt.ItemDataRole.UserRole + 10
+GRID_CHOICES = (8, 12, 14, 16, 20, 24, 32, 48, 64)
 
 
 def colors() -> tuple[QColor, QColor]:
@@ -57,6 +61,20 @@ def shape_pixmap(shape: compare.Shape, size: int, height: float, color: QColor, 
     return pm
 
 
+def dot_icon(color: QColor, size: int = 12) -> QIcon:
+    """จุดสีของ A/B สำหรับปุ่มเลือกฝั่ง"""
+    pm = QPixmap(size * 2, size * 2)
+    pm.setDevicePixelRatio(2)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(color)
+    p.drawEllipse(QRectF(1, 1, size - 2, size - 2))
+    p.end()
+    return QIcon(pm)
+
+
 class OverlayView(QWidget):
     """ภาพเทียบ: overlay = ซ้อนโปร่ง · diff = เฉพาะ A / เฉพาะ B / ทับกัน · side = วางข้างกัน"""
 
@@ -69,6 +87,7 @@ class OverlayView(QWidget):
         self.baseline: float | None = None
         self.mode = 'overlay'
         self.boxes = True
+        self.grid = 16              # จำนวนช่องตามความสูงของกรอบตัวอักษร (0 = ไม่แสดงกริด)
 
     def set_shapes(self, a, b, height: float, baseline: float | None):
         self.a, self.b, self.height_units, self.baseline = a, b, height, baseline
@@ -82,6 +101,10 @@ class OverlayView(QWidget):
         self.boxes = on
         self.update()
 
+    def set_grid(self, cells: int):
+        self.grid = cells
+        self.update()
+
     # ------------------------------------------------------------ วาด
 
     def _frame(self, shapes) -> QRectF:
@@ -92,12 +115,39 @@ class OverlayView(QWidget):
         return frame
 
     def _guides(self, p: QPainter, frame: QRectF, width: float, s: float):
+        """อยู่ใต้รูป: กริดแบ่งกรอบตัวอักษร (เริ่มที่มุมซ้ายบนของกรอบ) กรอบตัวอักษร และเส้นฐาน"""
         t = theme.tokens()
-        p.setPen(QPen(QColor(t.strong), 1 / s))
-        p.drawRect(QRectF(0, 0, width, self.height_units))
+        h = self.height_units
+        if self.grid > 0:
+            step = h / self.grid
+            every = max(1, math.ceil(5 / (step * s)))        # ช่องบนจอเล็กกว่า 5 พิกเซล = ตีเส้นห่างขึ้น
+            line = QColor(t.strong)
+            line.setAlpha(170)
+            p.setPen(QPen(line, 1 / s))
+            k = every
+            while k * step < width - 0.5:
+                p.drawLine(QPointF(k * step, 0), QPointF(k * step, h))
+                k += every
+            for k in range(every, self.grid, every):
+                p.drawLine(QPointF(0, k * step), QPointF(width, k * step))
+        p.setPen(QPen(QColor(t.faint), 1 / s))
+        p.drawRect(QRectF(0, 0, width, h))
         if self.baseline is not None:
             p.setPen(QPen(QColor(t.warning), 1 / s, Qt.PenStyle.DashLine))
             p.drawLine(QPointF(frame.left(), self.baseline), QPointF(frame.right(), self.baseline))
+
+    def _center_lines(self, p: QPainter, shapes: list, s: float):
+        """อยู่บนรูป: เส้นกึ่งกลางกรอบตัวอักษร — กากบาทของรูปที่ทับเส้นนี้พอดี = รูปอยู่กึ่งกลางจริง
+        ความกว้างตัวอักษรไม่เท่ากัน: เส้นตั้งแยกของแต่ละรูปตามสีของรูป (กึ่งกลางคนละที่)"""
+        h = self.height_units
+        width = max(sh.width for sh in shapes)
+        neutral = QColor(theme.tokens().text)
+        p.setPen(QPen(neutral, 1 / s, Qt.PenStyle.DashDotLine))
+        p.drawLine(QPointF(-width * 0.03, h / 2), QPointF(width * 1.03, h / 2))
+        own_colors = len({sh.width for sh in shapes}) > 1
+        for shape, color in zip(shapes, colors()):
+            p.setPen(QPen(color if own_colors else neutral, 1 / s, Qt.PenStyle.DashDotLine))
+            p.drawLine(QPointF(shape.width / 2, -h * 0.03), QPointF(shape.width / 2, h * 1.03))
 
     def _box(self, p: QPainter, shape, color: QColor, s: float):
         box = shape_path(shape).boundingRect()
@@ -150,14 +200,15 @@ class OverlayView(QWidget):
                     c.setAlpha(150 if len(shapes) == 2 else 255)
                     p.fillPath(shape_path(shape), c)
             p.restore()
+        p.save()
+        p.translate(area.center().x() - frame.center().x() * s, area.center().y() - frame.center().y() * s)
+        p.scale(s, s)
+        self._center_lines(p, [sh if sh is not None else shapes[0] for sh in (self.a, self.b)], s)
         if self.boxes:
-            p.save()
-            p.translate(area.center().x() - frame.center().x() * s, area.center().y() - frame.center().y() * s)
-            p.scale(s, s)
             for shape, color in zip((self.a, self.b), colors()):
                 if shape is not None:
                     self._box(p, shape, color, s)
-            p.restore()
+        p.restore()
 
     def _draw_single(self, p: QPainter, shape, color: QColor, area: QRectF, frame: QRectF):
         s = min(area.width() / frame.width(), area.height() / frame.height())
@@ -166,6 +217,7 @@ class OverlayView(QWidget):
         p.scale(s, s)
         self._guides(p, frame, shape.width, s)
         p.fillPath(shape_path(shape), color)
+        self._center_lines(p, [shape], s)
         if self.boxes:
             self._box(p, shape, color, s)
         p.restore()
@@ -351,6 +403,7 @@ class CompareDialog(QDialog):
         self.job = None
         self.rows: list[tuple] = []
         self.set_source: tuple[str, list[compare.Shape]] | None = None
+        self.metrics: compare.Metrics | None = None
         m = project.metrics
         self.baseline = m.ascent / m.scale
 
@@ -426,7 +479,14 @@ class CompareDialog(QDialog):
             modes.addWidget(chip)
             self.mode_chips[key] = chip
         modes.addStretch()
-        self.boxes = QCheckBox('กรอบรูปและจุดกึ่งกลาง')
+        self.grid_combo = QComboBox()
+        self.grid_combo.setToolTip('เส้นกริดแบ่งกรอบตัวอักษร (นับช่องตามความสูง เริ่มที่มุมซ้ายบนของกรอบ)')
+        self.grid_combo.addItem('ไม่มีกริด', 0)
+        for cells in GRID_CHOICES:
+            self.grid_combo.addItem(f'กริด {cells}', cells)
+        modes.addWidget(self.grid_combo)
+        self.boxes = QCheckBox('กรอบรูป')
+        self.boxes.setToolTip('กรอบรอบรูปและกากบาทที่กึ่งกลางรูปของ A และ B')
         self.boxes.setChecked(True)
         modes.addWidget(self.boxes)
         swap = QToolButton()
@@ -437,6 +497,8 @@ class CompareDialog(QDialog):
         mid.addLayout(modes)
         self.view = OverlayView()
         self.boxes.toggled.connect(self.view.set_boxes)
+        self.grid_combo.currentIndexChanged.connect(lambda _i: self.view.set_grid(self.grid_combo.currentData()))
+        self.grid_combo.setCurrentIndex(max(0, self.grid_combo.findData(self._default_grid())))
         mid.addWidget(self.view, 1)
         self.legend = styled(QLabel(), role='caption')
         self.legend.setWordWrap(True)
@@ -452,33 +514,39 @@ class CompareDialog(QDialog):
         info.addWidget(styled(QLabel('ผลเทียบ'), role='h3'))
         self.verdict = QLabel()
         info.addWidget(self.verdict, 0, Qt.AlignmentFlag.AlignLeft)
-        self.result_lines = []
-        for _ in range(5):
-            line = QHBoxLayout()
-            mark = QLabel()
-            mark.setFixedWidth(20)
-            text = QLabel()
-            text.setWordWrap(True)
-            line.addWidget(mark, 0, Qt.AlignmentFlag.AlignTop)
-            line.addWidget(text, 1)
-            info.addLayout(line)
-            self.result_lines.append((mark, text))
+        self.result_lines = [self._result_line(info) for _ in range(5)]
+        info.addSpacing(4)
+        info.addWidget(styled(QLabel('กึ่งกลางกรอบตัวอักษร (+ = ขวา, ล่าง)'), role='caption'))
+        self.center_lines = [self._result_line(info) for _ in range(2)]
         info.addSpacing(10)
-        info.addWidget(styled(QLabel('ปรับ A ให้ตรงกับ B'), role='h3'))
+        info.addWidget(styled(QLabel('ปรับรูป'), role='h3'))
+        self.target_chips = {}
+        for key, color in zip(('a', 'b'), colors()):
+            chip = styled(QToolButton(), chip=True)
+            chip.setIcon(dot_icon(color))
+            chip.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            chip.setCheckable(True)
+            chip.setAutoExclusive(True)
+            chip.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            chip.toggled.connect(lambda on: on and self._sync_fit())
+            info.addWidget(chip)
+            self.target_chips[key] = chip
+        self.fit_to = QComboBox()
+        self.fit_to.addItem('ให้ตรงกับ B', 'other')
+        self.fit_to.addItem('ไว้กึ่งกลางกรอบตัวอักษร', 'center')
+        self.fit_to.currentIndexChanged.connect(self._fit_to_changed)
+        info.addWidget(self.fit_to)
         self.fit_mode = QComboBox()
-        for key, text in (('both', 'ขนาดและตำแหน่ง'), ('size', 'เฉพาะขนาด (คงกึ่งกลางเดิม)'),
-                          ('position', 'เฉพาะตำแหน่ง (คงขนาดเดิม)')):
-            self.fit_mode.addItem(text, key)
         info.addWidget(self.fit_mode)
         self.keep_aspect = QCheckBox('รักษาสัดส่วน (ไม่บิดรูป)')
         self.keep_aspect.setChecked(True)
-        self.keep_aspect.setToolTip('ย่อขยายเท่ากันทั้งสองแกน ให้ด้านที่ยาวกว่าเท่ากับ B\n'
-                                    'ไม่เลือก = ยืดกว้างและสูงแยกกันให้กรอบรูปเท่ากับ B พอดี')
+        self.keep_aspect.setToolTip('ย่อขยายเท่ากันทั้งสองแกน ให้ด้านที่ยาวกว่าเท่ากับอีกรูป\n'
+                                    'ไม่เลือก = ยืดกว้างและสูงแยกกันให้กรอบรูปเท่ากับอีกรูปพอดี')
         info.addWidget(self.keep_aspect)
         fit_row = QHBoxLayout()
         self.fit_btn = styled(QPushButton('ปรับ A'), primary=True)
         theme.bind(self.fit_btn, 'scaling', 'on_accent')
-        self.fit_btn.clicked.connect(self.fit_a)
+        self.fit_btn.clicked.connect(self.run_fit)
         self.undo_btn = QPushButton('ย้อนกลับ')
         theme.bind(self.undo_btn, 'undo-2')
         self.undo_btn.clicked.connect(self.undo_fit)
@@ -491,7 +559,25 @@ class CompareDialog(QDialog):
         info.addWidget(self.fit_note)
         info.addStretch()
         row.addWidget(side)
+        self._fit_to_changed()
         return page
+
+    @staticmethod
+    def _result_line(layout: QVBoxLayout) -> tuple[QLabel, QLabel]:
+        line = QHBoxLayout()
+        mark = QLabel()
+        mark.setFixedWidth(20)
+        text = QLabel()
+        text.setWordWrap(True)
+        line.addWidget(mark, 0, Qt.AlignmentFlag.AlignTop)
+        line.addWidget(text, 1)
+        layout.addLayout(line)
+        return mark, text
+
+    def _default_grid(self) -> int:
+        """grid ที่ไอคอนในชุดใช้มากที่สุด (ถ้าอยู่ในตัวเลือก) ไม่มีใช้ 16"""
+        grids = [i.grid for i in self.project.icons if i.grid in GRID_CHOICES]
+        return max(set(grids), key=grids.count) if grids else 16
 
     def swap(self):
         a, b = self.picker_a.current(), self.picker_b.current()
@@ -507,7 +593,10 @@ class CompareDialog(QDialog):
                 picker.add_source(label, shapes)
             picker.select(lambda s, target=shape: s is target or (own and s.code == target.code))
             picker.blockSignals(False)
+        keep = self.fit_target()
         self.remeasure()
+        if keep is not None:                     # ตัวที่จะปรับย้ายฝั่งไปพร้อมรูป
+            self.set_fit_target('b' if keep == 'a' else 'a')
 
     def _legend(self):
         a, b = self.view.a, self.view.b
@@ -515,7 +604,8 @@ class CompareDialog(QDialog):
         self.legend.setText(
             f'<span style="color:{ca.name()}">■</span> A: {a.label if a else "—"} &nbsp; '
             f'<span style="color:{cb.name()}">■</span> B: {b.label if b else "—"} &nbsp; '
-            f'<span style="color:{theme.tokens().warning}">┅</span> เส้นฐาน · กรอบจาง = กรอบตัวอักษร'
+            f'<span style="color:{theme.tokens().warning}">┅</span> เส้นฐาน · ‐·‐ กึ่งกลางกรอบ '
+            '(กากบาทรูปทับเส้น = อยู่กึ่งกลาง) · กรอบจาง = กรอบตัวอักษร'
             + (' · ส่วนต่าง: สี A = มีแค่ใน A, สี B = มีแค่ใน B, เทา = ทับกัน' if self.view.mode == 'diff' else ''))
 
     def remeasure(self):
@@ -525,53 +615,132 @@ class CompareDialog(QDialog):
         self.metrics = None
         if a is None or b is None:
             self.verdict.clear()
-            for mark, text in self.result_lines:
+            for mark, text in self.result_lines + self.center_lines:
                 mark.clear()
                 text.clear()
-            self.fit_btn.setEnabled(False)
-            self._sync_undo()
+            self._sync_fit()
             return
         try:
             self.metrics = compare.measure(a, b)
         except Exception as e:       # path แปลก ๆ จากไฟล์ภายนอก — แจ้งแทนการปิดหน้าต่าง
             self.verdict.setText(f'วัดไม่ได้: {e}')
             styled(self.verdict, role='bad')
+            for mark, text in self.result_lines + self.center_lines:
+                mark.clear()
+                text.clear()
+            self._sync_fit()                     # ไม่มีผลวัด = ปุ่มปรับปิด
             return
         m = self.metrics
         good = m.fits and m.same_size and m.same_position
         self.verdict.setText('ซ้อนทับกันพอดี' if good else 'ไม่ตรงกัน')
         styled(self.verdict, role='ok' if good else 'bad')
         t = theme.tokens()
-        for (mark, text), (ok, line) in zip(self.result_lines, m.summary()):
+        lines = list(m.summary())
+        for letter, shape, box, color in (('A', a, m.a_box, colors()[0]), ('B', b, m.b_box, colors()[1])):
+            tag = f'<b style="color:{color.name()}">{letter}</b>'
+            if box is None:
+                lines.append((False, f'{tag} รูปว่าง'))
+                continue
+            dx, dy = compare.center_offset(box, shape.width, self.project.height)
+            ok = compare.is_centered((dx, dy))
+            lines.append((ok, f'{tag} {"อยู่กึ่งกลาง" if ok else "ห่างจากกึ่งกลาง"} {compare.signed(dx)}, '
+                              f'{compare.signed(dy)} หน่วย'))
+        for (mark, text), (ok, line) in zip(self.result_lines + self.center_lines, lines):
             mark.setText('✓' if ok else '✕')
             mark.setStyleSheet(f'color: {t.success if ok else t.danger}; font-weight: 700;')
             text.setText(line)
-        own = self.picker_a.is_own() and a.code is not None and self.apply_cb is not None
-        self.fit_btn.setEnabled(own and m.a_box is not None and m.b_box is not None)
-        self.fit_btn.setToolTip('' if own else 'ปรับได้เฉพาะเมื่อ A เป็นไอคอนในชุดนี้')
-        self._sync_undo()
+        self._sync_fit()
 
-    def _sync_undo(self):
+    # ------------------------------------------------------------ ปรับรูป
+
+    def _editable(self, key: str) -> bool:
+        """ปรับได้เฉพาะไอคอนในชุดนี้ (มี codepoint) และหน้าต่างหลักส่งตัวเปลี่ยนรูปมา"""
+        picker = self.picker_a if key == 'a' else self.picker_b
+        shape = picker.current()
+        return self.apply_cb is not None and shape is not None and shape.code is not None and picker.is_own()
+
+    def fit_target(self) -> str | None:
+        """ฝั่งที่จะปรับ ('a' หรือ 'b') — None = ปรับไม่ได้ทั้งสองฝั่ง"""
+        return next((k for k, chip in self.target_chips.items() if chip.isChecked() and chip.isEnabled()), None)
+
+    def set_fit_target(self, key: str):
+        if self.target_chips[key].isEnabled():
+            self.target_chips[key].setChecked(True)
+
+    def _fit_to_changed(self, _index: int = 0):
+        """วิธีปรับขึ้นกับเป้าหมาย: ตรงกับอีกรูป = ขนาด/ตำแหน่ง · กึ่งกลางกรอบ = แนวที่จัด (ไม่ย่อขยาย)"""
+        keep = self.fit_mode.currentData()
+        self.fit_mode.clear()
+        if self.fit_to.currentData() == 'center':
+            items = (('both', 'ทั้งแนวนอนและแนวตั้ง'), ('x', 'เฉพาะแนวนอน'), ('y', 'เฉพาะแนวตั้ง'))
+        else:
+            items = (('both', 'ขนาดและตำแหน่ง'), ('size', 'เฉพาะขนาด (คงกึ่งกลางเดิม)'),
+                     ('position', 'เฉพาะตำแหน่ง (คงขนาดเดิม)'))
+        for key, text in items:
+            self.fit_mode.addItem(text, key)
+        self.fit_mode.setCurrentIndex(max(0, self.fit_mode.findData(keep)))
+        self.keep_aspect.setEnabled(self.fit_to.currentData() != 'center')
+        self._sync_fit()
+
+    def _sync_fit(self):
+        """ปุ่มเลือกฝั่งบอกชื่อไอคอนที่จะถูกปรับ · ฝั่งที่มาจากไฟล์ปรับไม่ได้ · สถานะปุ่มปรับ/ย้อนกลับ"""
+        if not hasattr(self, 'fit_btn'):
+            return
+        shapes = {'a': self.picker_a.current(), 'b': self.picker_b.current()}
+        for key, chip in self.target_chips.items():
+            letter, shape, ok = key.upper(), shapes[key], self._editable(key)
+            chip.setEnabled(ok)
+            chip.setText(f'ปรับ {letter} · {shape.label}' if shape is not None else f'ปรับ {letter}')
+            chip.setToolTip('' if ok else
+                            'หน้าต่างนี้เปิดแบบดูอย่างเดียว' if self.apply_cb is None else
+                            f'{letter} มาจากไฟล์ — ปรับได้เฉพาะไอคอนในชุดนี้')
+        if self.fit_target() is None:            # ฝั่งที่เลือกไว้ปรับไม่ได้: ย้ายไปฝั่งที่ปรับได้
+            chip = next((c for c in self.target_chips.values() if c.isEnabled()), None)
+            if chip is not None:
+                chip.blockSignals(True)
+                chip.setChecked(True)
+                chip.blockSignals(False)
+        key = self.fit_target()
+        self.fit_to.setItemText(0, f'ให้ตรงกับ {"A" if key == "b" else "B"}')
+        m = self.metrics
+        boxes = {'a': m.a_box, 'b': m.b_box} if m is not None else {}
+        ready = key is not None and boxes.get(key) is not None
+        if self.fit_to.currentData() != 'center':
+            ready = ready and all(boxes.get(k) is not None for k in ('a', 'b'))
+        self.fit_btn.setEnabled(ready)
+        self.fit_btn.setText(f'ปรับ {key.upper()}' if key else 'ปรับ')
+        self.fit_btn.setToolTip('' if key else 'ปรับได้เฉพาะไอคอนในชุดนี้ — เลือก A หรือ B จาก "ชุดนี้"')
         self.undo_btn.setEnabled(self.applied > 0 and self.undo_cb is not None)
 
-    def fit_a(self):
-        a, b = self.picker_a.current(), self.picker_b.current()
-        if a is None or b is None or a.code is None or self.apply_cb is None:
+    def run_fit(self):
+        """ปรับฝั่งที่เลือกให้ตรงกับอีกฝั่ง หรือจัดไว้กึ่งกลางกรอบ แล้วส่งให้หน้าต่างหลักเก็บประวัติย้อนกลับ"""
+        key = self.fit_target()
+        if key is None or self.apply_cb is None:
             return
+        mine, other = self.picker_a.current(), self.picker_b.current()
+        if key == 'b':
+            mine, other = other, mine
+        if mine is None or mine.code is None:
+            return
+        to, mode = self.fit_to.currentData(), self.fit_mode.currentData()
         try:
-            fitted = compare.fit(a, b, self.fit_mode.currentData(), self.keep_aspect.isChecked())
+            if to == 'center':
+                fitted = compare.center(mine, self.project.height, mode)
+            elif other is None:
+                return
+            else:
+                fitted = compare.fit(mine, other, mode, self.keep_aspect.isChecked())
         except ValueError as e:
             self.fit_note.setText(str(e))
             return
-        if not self.apply_cb(a.code, compare.to_icon_paths(fitted)):
+        if not self.apply_cb(mine.code, compare.to_icon_paths(fitted)):
             self.fit_note.setText('ใช้รูปที่ปรับไม่ได้')
             return
         self.applied += 1
-        self.fit_note.setText(f'ปรับ {a.label} แล้ว — กด "ย้อนกลับ" ที่นี่หรือ Ctrl+Z ในหน้าต่างหลักเพื่อยกเลิก')
-        self.picker_a.reload_own()
-        if self.picker_b.is_own():
-            self.picker_b.reload_own()
-        self.remeasure()
+        what = 'ไว้กึ่งกลางกรอบ' if to == 'center' else f'ให้ตรงกับ {"A" if key == "b" else "B"}'
+        self.fit_note.setText(f'ปรับ {key.upper()} ({mine.label}) {what} แล้ว — '
+                              'กด "ย้อนกลับ" ที่นี่หรือ Ctrl+Z ในหน้าต่างหลักเพื่อยกเลิก')
+        self._reload_own()
 
     def undo_fit(self):
         if self.applied <= 0 or self.undo_cb is None:
@@ -579,9 +748,12 @@ class CompareDialog(QDialog):
         self.undo_cb()
         self.applied -= 1
         self.fit_note.setText('ย้อนการปรับแล้ว')
-        self.picker_a.reload_own()
-        if self.picker_b.is_own():
-            self.picker_b.reload_own()
+        self._reload_own()
+
+    def _reload_own(self):
+        for picker in (self.picker_a, self.picker_b):
+            if picker.is_own():
+                picker.reload_own()
         self.remeasure()
 
     # ------------------------------------------------------------ ทั้งชุด

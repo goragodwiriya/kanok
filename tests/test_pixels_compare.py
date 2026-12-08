@@ -184,6 +184,22 @@ class CompareTest(unittest.TestCase):
         only_pos = compare.measure(compare.fit(a, b, mode='position'), b)
         self.assertEqual(tuple(round(v) for v in only_pos.a_size), (200, 100))
 
+    def test_center_in_em_box(self):
+        """กึ่งกลางกรอบตัวอักษร = (ความกว้าง/2, ความสูง/2) — SQ อยู่ที่ (300, 300) ห่างกึ่งกลาง 512 ไป −212"""
+        a = self.shape(self.SQ)
+        box = compare.measure(a, a).a_box
+        self.assertEqual(compare.center_offset(box, 1024, 1024), (-212, -212))
+        self.assertFalse(compare.is_centered((-212, -212)))
+        both = compare.measure(compare.center(a, 1024), a).a_box
+        self.assertTrue(compare.is_centered(compare.center_offset(both, 1024, 1024)))
+        self.assertEqual(tuple(round(v) for v in both), (312, 312, 712, 712))     # ย้ายอย่างเดียว ไม่ย่อขยาย
+        only_x = compare.measure(compare.center(a, 1024, 'x'), a).a_box
+        self.assertEqual(tuple(round(v) for v in only_x), (312, 100, 712, 500))
+        wide = compare.measure(compare.center(self.shape(self.SQ, width=2048), 1024, 'y'), a).a_box
+        self.assertEqual(tuple(round(v) for v in wide), (100, 312, 500, 712))      # แนวตั้งตามความสูงของชุด
+        with self.assertRaises(ValueError):
+            compare.center(self.shape(''), 1024)
+
     def test_baseline_shift_round_trip(self):
         p = Project.new('t')
         p.add_icons([IconData('box', [self.SQ], 1024, grid=24)])
