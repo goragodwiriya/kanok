@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kanok — icon font editor: draw in pixels, get smooth outlines</title>
+<meta name="description" content="Kanok is a free, open-source icon font editor for Linux. Draw icons on a pixel grid and get smooth vector outlines, import SVG and fonts, edit, compare, then build WOFF2, TTF and CSS.">
+<meta property="og:title" content="Kanok — icon font editor">
+<meta property="og:description" content="Draw icons on a pixel grid, get smooth outlines, then build WOFF2 + TTF + CSS for the web.">
+<meta property="og:image" content="https://goragodwiriya.github.io/kanok/img/main-light.png">
+<meta property="og:type" content="website">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="th" href="../">
+<link rel="preload" href="../fonts/Sarabun-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#"><img src="../icon.svg" alt="">Kanok</a>
+    <nav>
+      <a class="opt" href="#features">Features</a>
+      <a class="opt" href="#pixel">Pixel drawing</a>
+      <a href="#install">Install</a>
+      <a class="opt" href="#cli">Commands</a>
+      <a class="opt" href="#faq">FAQ</a>
+      <a href="../" hreflang="th" lang="th">ภาษาไทย</a>
+      <a href="https://github.com/goragodwiriya/kanok">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="hero wrap">
+  <h1>Make icon fonts<br><span>as easily as pixel art</span></h1>
+  <p class="lead">Kanok lets you draw icons cell by cell and turns them into smooth outlines. Import SVG files and existing
+    fonts, edit shapes, compare two sets, then build WOFF2 + TTF + CSS ready for the web — free and open source, for Linux.</p>
+  <div class="actions">
+    <a class="btn primary" href="https://github.com/goragodwiriya/kanok/releases/download/v1.0.0/kanok_1.0.0_amd64.deb">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+      Download .deb</a>
+    <a class="btn" href="https://github.com/goragodwiriya/kanok">Source on GitHub</a>
+  </div>
+  <p class="note">Version 1.0.0 · Ubuntu 22.04+, Debian 12+, Linux Mint 21+ (amd64) · MIT license · the interface is in Thai</p>
+  <picture>
+    <source srcset="../img/main-dark.png" media="(prefers-color-scheme: dark)">
+    <img class="shot" src="../img/main-light.png" width="2560" height="1600"
+         alt="Kanok main window: the icon grid on the left, details of the selected icon on the right">
+  </picture>
+</div>
+
+<section id="features" class="alt">
+  <div class="wrap">
+    <p class="kicker">Features</p>
+    <h2>From drawing to deploying on the web</h2>
+    <p class="intro">An icon set has a single source, <code>selection.json</code>. Fonts and CSS are always generated from it,
+      so font files are never edited by hand. Every change can be undone and nothing is written until you save.</p>
+    <div class="grid">
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></svg></div>
+        <h3>Pixel drawing</h3>
+        <p>Fill cells on a 12–128 grid, then keep sharp edges that follow the cells exactly, or smooth edges the program turns into curves.</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 13-.654-4.736a4 4 0 0 0-2.756-3.266l-9.163-2.9a2 2 0 0 0-2.017.493l-.82.819a2 2 0 0 0-.492 2.017l2.9 9.163a4 4 0 0 0 3.266 2.756L13 18"/><path d="M18.648 12.352a1.205 1.205 0 0 1 1.704 0l1.296 1.296a1.205 1.205 0 0 1 0 1.704l-6.296 6.296a1.205 1.205 0 0 1-1.704 0l-1.296-1.296a1.205 1.205 0 0 1 0-1.704z"/><path d="m3 3 6.586 6.586"/><circle cx="11" cy="11" r="2"/></svg></div>
+        <h3>Vector editor</h3>
+        <p>For vector people: pen, curve/corner nodes, union, subtract, flip, rotate, paste SVG from the clipboard, with live 16–48px previews.</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m8 11 4 4 4-4"/><path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/></svg></div>
+        <h3>Import anything</h3>
+        <p>SVG files and folders, zip packs, TTF OTF WOFF WOFF2 fonts and other selection.json sets. Stroke icons become solid shapes.</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg></div>
+        <h3>Trace images</h3>
+        <p>Drop a PNG, JPG or WebP, adjust the threshold, detail and inversion, and get an outline icon right away — no AI needed.</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></svg></div>
+        <h3>Optional AI</h3>
+        <p>Through OpenRouter: let a model look at icons and suggest names and keywords, or describe an icon and pick from several drafts.</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/></svg></div>
+        <h3>Compare shapes</h3>
+        <p>Same size? Same position? Do they overlap exactly? Compare a pair or a whole set, then match one to the other in a click.</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/></svg></div>
+        <h3>Build, verify, deploy</h3>
+        <p>Byte-for-byte reproducible WOFF2 + TTF + CSS, verified against the font in use, then only the generated block of your CSS is replaced.</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10l-3.1-3.1a2 2 0 0 0-2.814.014L6 21"/><path d="m14 19 3 3v-5.5"/><path d="m17 22 3-3"/><circle cx="9" cy="9" r="2"/></svg></div>
+        <h3>Export images</h3>
+        <p>Single icons as SVG, PNG at 16–512px or multi-size ICO, with your colour, a transparent background, padding and file names.</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/><path d="m16 16-1.9-1.9"/></svg></div>
+        <h3>Usage scanner</h3>
+        <p>Find where each icon is used in your project (file and line), spot unused icons, and get a warning before deleting one in use.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="pixel">
+  <div class="wrap">
+    <div class="feature">
+      <div>
+        <p class="kicker">Pixel drawing</p>
+        <h2>Fill cells, get outlines</h2>
+        <p>Vector drawing means placing nodes and handles one by one. Kanok lets you draw like pixel art instead, and shows the
+          real outline on the right as you go.</p>
+        <ul>
+          <li>Tools: pencil <kbd>B</kbd>, eraser <kbd>E</kbd>, line <kbd>L</kbd>, rectangle <kbd>R</kbd>, ellipse <kbd>O</kbd>, fill <kbd>G</kbd>
+            · left button paints, right button erases</li>
+          <li>Mirror drawing <kbd>M</kbd>, rotate <kbd>[</kbd> <kbd>]</kbd>, flip <kbd>H</kbd> <kbd>V</kbd>, invert <kbd>I</kbd>, arrows move the whole picture</li>
+          <li><b>Real resizing</b> <kbd>S</kbd> from 10 to 800% or fit to the frame — not just zoom; one-cell lines survive shrinking</li>
+          <li><b>Sharp edges</b> that follow every cell, or <b>smooth edges</b>: straight diagonals, round circles, crisp
+            corners on boxy shapes, six smoothness levels</li>
+          <li>Existing icons open too: the outline is turned into cells and shown faintly underneath; the vector editor is still there for fine work</li>
+        </ul>
+      </div>
+      <figure><img src="../img/pixel.png" width="2360" height="1560" loading="lazy"
+        alt="Pixel editor: a sun icon on a 48 by 48 grid with the smooth result on the right"></figure>
+    </div>
+
+    <div class="feature flip">
+      <div>
+        <p class="kicker">Vector editor</p>
+        <h2>A real outline editor when you need one</h2>
+        <ul>
+          <li>Select <kbd>V</kbd> and drag nodes and handles with grid snapping · pen <kbd>P</kbd>: click for corners, drag for curves · rectangles and ellipses</li>
+          <li>Union (removes overlaps, holes stay holes), subtract, intersect, reverse, flip, rotate 90°, centre</li>
+          <li>Paste SVG or path data from the clipboard, and borrow shapes from other icons</li>
+          <li>Em box, baseline and advance width are drawn where the font really places them; 16–48px previews update live</li>
+        </ul>
+      </div>
+      <figure><img src="../img/editor.png" width="2360" height="1560" loading="lazy"
+        alt="Vector editor: nodes and handles of a pen icon with the tool bar on the left"></figure>
+    </div>
+
+    <div class="feature">
+      <div>
+        <p class="kicker">Compare</p>
+        <h2>Same size, same place, exact overlap?</h2>
+        <ul>
+          <li>Pairs: pick A and B from this set or from a file (font, selection.json, SVG, zip); view as overlay, difference or side by side</li>
+          <li>Numbers for the shape box, centre distance, overlap, visual weight and advance width</li>
+          <li>Match A to B in size and/or position, keeping proportions or stretching to fit — undoable</li>
+          <li>Whole sets: compare every icon with another font, matched by codepoint or name, biggest differences first</li>
+        </ul>
+      </div>
+      <figure><img src="../img/compare.png" width="2392" height="1520" loading="lazy"
+        alt="Compare window: a circle overlaid on a circled check mark, with size, position and overlap results"></figure>
+    </div>
+
+    <div class="feature flip">
+      <div>
+        <p class="kicker">Export</p>
+        <h2>SVG, PNG and ICO from one icon or the whole set</h2>
+        <ul>
+          <li>Several PNG sizes at once (16–512px) and ICO files where every size (16–256px) is drawn separately, not scaled down</li>
+          <li>Icon colour, transparent or coloured background, equal frames or tight crops, padding</li>
+          <li>Name files by class, name or codepoint; the last settings are remembered</li>
+        </ul>
+      </div>
+      <figure><img src="../img/export.png" width="1720" height="1246" loading="lazy"
+        alt="Export window: file types, sizes, colours and destination folder with a preview"></figure>
+    </div>
+  </div>
+</section>
+
+<section id="principles" class="alt">
+  <div class="wrap narrow">
+    <p class="kicker">Principles</p>
+    <h2>Safe for sites already in production</h2>
+    <ul class="steps">
+      <li><b>One source of truth</b>: <code>selection.json</code>. Fonts and CSS are always generated from it.</li>
+      <li><b>Only what current browsers need</b>: <code>.woff2</code> for the web, <code>.ttf</code> for apps and servers, and CSS holding only
+        <code>@font-face</code> and <code>.icon-name:before</code> rules.</li>
+      <li><b>Existing codepoints never change.</b> New icons are appended and deleted codepoints are not reused, so existing pages keep working.</li>
+      <li><b>Builds are reproducible byte for byte</b>, so the CSS cache-bust changes only when the font really changes.</li>
+      <li><b>Deploying is a separate step</b>: it verifies against the font in use, shows what will change, then replaces only the
+        <code>/* BEGIN kanok … */</code> block in your CSS. Hand-written rules outside it are never touched.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap narrow">
+    <p class="kicker">Install</p>
+    <h2>Install the .deb package</h2>
+    <p>Download <a href="https://github.com/goragodwiriya/kanok/releases/download/v1.0.0/kanok_1.0.0_amd64.deb">kanok_1.0.0_amd64.deb</a>
+      (other versions on <a href="https://github.com/goragodwiriya/kanok/releases">Releases</a>), then install it:</p>
+<pre><code>sudo apt install ./kanok_1.0.0_amd64.deb</code></pre>
+    <p>Open <b>Kanok</b> from the application menu (Graphics) or run <code>kanok</code> in a terminal.
+      The package carries its own Python and Qt in <code>/usr/lib/kanok</code> and leaves the system Python alone.
+      Remove it with <code>sudo apt remove kanok</code>.</p>
+
+    <h3>Install from source</h3>
+    <p>No sudo needed. Requires Python 3.10 or newer (uses <a href="https://docs.astral.sh/uv/">uv</a> when available).</p>
+<pre><code>git clone https://github.com/goragodwiriya/kanok.git
+cd kanok
+./install.sh          # venv in ~/.local/share/kanok/venv plus a menu entry
+bin/kanok             # start the program</code></pre>
+    <p>Build the .deb yourself: <code>python3 packaging/build_deb.py</code></p>
+  </div>
+</section>
+
+<section id="cli" class="alt">
+  <div class="wrap narrow">
+    <p class="kicker">Command line</p>
+    <h2>Scriptable and CI-friendly</h2>
+    <p>Every main step runs from a terminal without opening a window.</p>
+    <div class="table-wrap">
+    <table>
+      <tr><th>Command</th><th>What it does</th></tr>
+      <tr><td><code>kanok [selection.json]</code></td><td>Open the window</td></tr>
+      <tr><td><code>kanok new my.json --family my-icons --prefix mi-</code></td><td>Create an empty icon set</td></tr>
+      <tr><td><code>kanok add my.json icons/ pack.zip logo.svg -o my.json</code></td><td>Import from SVG, folders, zip, fonts or selection.json</td></tr>
+      <tr><td><code>kanok info my.json</code></td><td>Summary and problems of a set</td></tr>
+      <tr><td><code>kanok preview my.json -o my.html</code></td><td>HTML page showing every icon</td></tr>
+      <tr><td><code>kanok build my.json -o output</code></td><td>Build WOFF2 + TTF + CSS</td></tr>
+      <tr><td><code>kanok verify my.json --ref-font old.ttf</code></td><td>Build, then compare with the font in use (errors exit with 1)</td></tr>
+      <tr><td><code>kanok deploy my.json --css fonts.css [--yes]</code></td><td>Show the plan; with <code>--yes</code> write the fonts and replace the CSS block</td></tr>
+      <tr><td><code>kanok export my.json -o pictures --png 32 --ico 16</code></td><td>Export icons as SVG, PNG or ICO</td></tr>
+    </table>
+    </div>
+    <p>All options: <code>kanok &lt;command&gt; --help</code> or <code>man kanok</code>.</p>
+  </div>
+</section>
+
+<section id="shortcuts">
+  <div class="wrap narrow">
+    <p class="kicker">Shortcuts</p>
+    <h2>Shortcuts you will use</h2>
+    <div class="table-wrap">
+    <table>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>I</kbd></td><td>Import (or drop files)</td><td><kbd>F5</kbd></td><td>Scan usage</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd></td><td>Draw a new pixel icon</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td>Edit the selected icon as pixels</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>E</kbd></td><td>Vector editor</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd></td><td>Draw a new vector icon</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd></td><td>Trace an image</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd></td><td>Compare shapes</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd></td><td>Build</td><td><kbd>Ctrl</kbd>+<kbd>T</kbd></td><td>Verify against the font in use</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd></td><td>Export images</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo</td></tr>
+    </table>
+    </div>
+  </div>
+</section>
+
+<section id="faq" class="alt">
+  <div class="wrap narrow">
+    <p class="kicker">FAQ</p>
+    <h2>Questions</h2>
+    <details>
+      <summary>Can I use it with an icon font I already have?</summary>
+      <p>Yes. Open an existing <code>selection.json</code> directly, or start a new set and import a font (TTF, OTF, WOFF, WOFF2),
+        reading icon names from the CSS that came with it. <code>selection.json</code> uses the same format as IcoMoon, so it still opens there.</p>
+    </details>
+    <details>
+      <summary>Is the interface in English?</summary>
+      <p>Not yet: menus and dialogs are in Thai. The command line help is in Thai too, while commands and options are plain English words.</p>
+    </details>
+    <details>
+      <summary>Does it need the internet?</summary>
+      <p>No. Everything runs locally except the optional AI features, which need your own OpenRouter API key.</p>
+    </details>
+    <details>
+      <summary>Where is the AI key kept, and what is sent?</summary>
+      <p>In <code>~/.config/kanok/ai.json</code> with mode 600, readable only by you. Only icon pictures or outlines and the description
+        you type are sent. AI results are always drafts: nothing enters the set until you apply it, and it can be undone.</p>
+    </details>
+    <details>
+      <summary>Why no EOT, SVG fonts or WOFF?</summary>
+      <p>Every current browser reads WOFF2. Older formats add size and maintenance for no real users, so Kanok builds WOFF2 and TTF only.</p>
+    </details>
+    <details>
+      <summary>Windows or macOS?</summary>
+      <p>Only Linux (amd64) is tested and packaged for now. The program is written in Python and Qt, so it may run from source elsewhere, but that is untested.</p>
+    </details>
+    <details>
+      <summary>Where does the name come from?</summary>
+      <div class="name-note">
+        <span class="mark" lang="th">กนก</span>
+        <p><i>Kanok</i> is a classic Thai ornament built from simple, repeated curves — like a good icon, a few strokes that say a lot.</p>
+      </div>
+    </details>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <p><b>Kanok</b> 1.0.0 · <a href="https://github.com/goragodwiriya/kanok/blob/main/LICENSE">MIT license</a>
+        · <a href="https://github.com/goragodwiriya/kanok">GitHub</a> · <a href="https://github.com/goragodwiriya/kanok/issues">Report an issue</a></p>
+      <p>Sample icons in the screenshots are from <a href="https://lucide.dev">Lucide</a> (ISC)</p>
+    </div>
+    <div>
+      <p>Sarabun and Kanit fonts (SIL OFL 1.1) · Qt for Python (LGPL-3.0) · fontTools · Pillow · vtracer</p>
+      <p><a href="../" hreflang="th" lang="th">ฉบับภาษาไทย</a></p>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

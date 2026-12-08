@@ -1,0 +1,10 @@
+#!/bin/bash
+# Kanok จาก source: ไม่มีอาร์กิวเมนต์ = เปิดหน้าต่าง · kanok <คำสั่ง> = ใช้แบบบรรทัดคำสั่ง (kanok --help)
+# ใช้ venv ที่ install.sh สร้าง (ชื่อเดิม vector-font ก็ใช้ได้) ไม่มีก็ใช้ python3 ของระบบ (คำสั่งที่ไม่เปิดหน้าต่าง)
+APP_DIR="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+PY="$DATA/kanok/venv/bin/python"
+[[ -x "$PY" ]] || PY="$DATA/vector-font/venv/bin/python"
+[[ -x "$PY" ]] || PY="$(command -v python3)"
+export PYTHONPATH="$APP_DIR${PYTHONPATH:+:$PYTHONPATH}"
+exec "$PY" -m kanok "$@"

@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kanok — โปรแกรมทำฟอนต์ไอคอน วาดแบบพิกเซลแล้วได้เส้นโค้งเรียบ</title>
+<meta name="description" content="Kanok โปรแกรมทำฟอนต์ไอคอนบน Linux ฟรีและเปิดซอร์ส วาดไอคอนเป็นช่องพิกเซลแล้วโปรแกรมแปลงเป็นเส้นโค้งให้ นำเข้า SVG และฟอนต์ แก้รูป เปรียบเทียบ แล้วสร้าง WOFF2 TTF CSS">
+<meta property="og:title" content="Kanok — โปรแกรมทำฟอนต์ไอคอน">
+<meta property="og:description" content="วาดไอคอนเป็นช่องพิกเซล ได้เส้นโค้งเรียบ แล้วสร้าง WOFF2 + TTF + CSS พร้อมใช้บนเว็บ">
+<meta property="og:image" content="https://goragodwiriya.github.io/kanok/img/main-light.png">
+<meta property="og:type" content="website">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="en" href="en/">
+<link rel="preload" href="fonts/Sarabun-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#"><img src="icon.svg" alt="">Kanok</a>
+    <nav>
+      <a class="opt" href="#features">ความสามารถ</a>
+      <a class="opt" href="#pixel">วาดแบบพิกเซล</a>
+      <a href="#install">ติดตั้ง</a>
+      <a class="opt" href="#cli">คำสั่ง</a>
+      <a class="opt" href="#faq">คำถาม</a>
+      <a href="en/" hreflang="en" lang="en">English</a>
+      <a href="https://github.com/goragodwiriya/kanok">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="hero wrap">
+  <h1>ทำฟอนต์ไอคอน<br><span>ง่ายเหมือนวาดภาพพิกเซล</span></h1>
+  <p class="lead">Kanok วาดไอคอนเป็นช่อง ๆ แล้วแปลงเป็นเส้นโค้งเรียบให้เอง นำเข้า SVG และฟอนต์ที่มีอยู่
+    แก้รูป เปรียบเทียบสองชุด แล้วสร้าง WOFF2 + TTF + CSS พร้อมใช้บนเว็บ — ฟรีและเปิดซอร์ส สำหรับ Linux</p>
+  <div class="actions">
+    <a class="btn primary" href="https://github.com/goragodwiriya/kanok/releases/download/v1.0.0/kanok_1.0.0_amd64.deb">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+      ดาวน์โหลด .deb</a>
+    <a class="btn" href="https://github.com/goragodwiriya/kanok">ซอร์สโค้ดบน GitHub</a>
+  </div>
+  <p class="note">รุ่น 1.0.0 · Ubuntu 22.04+, Debian 12+, Linux Mint 21+ (amd64) · สัญญาอนุญาต MIT</p>
+  <picture>
+    <source srcset="img/main-dark.png" media="(prefers-color-scheme: dark)">
+    <img class="shot" src="img/main-light.png" width="2560" height="1600"
+         alt="หน้าต่างหลักของ Kanok: ตารางไอคอนทางซ้าย แผงรายละเอียดของไอคอนที่เลือกทางขวา">
+  </picture>
+</div>
+
+<section id="features" class="alt">
+  <div class="wrap">
+    <p class="kicker">ความสามารถ</p>
+    <h2>ครบตั้งแต่วาดจนถึงนำไปใช้บนเว็บ</h2>
+    <p class="intro">ต้นฉบับของชุดไอคอนคือไฟล์ <code>selection.json</code> ไฟล์เดียว ฟอนต์และ CSS สร้างจากไฟล์นี้เสมอ
+      ไม่ต้องแก้ไฟล์ฟอนต์ตรง ๆ ทุกการแก้ย้อนกลับได้ และยังไม่ลงไฟล์จนกว่าจะบันทึก</p>
+    <div class="grid">
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></svg></div>
+        <h3>วาดแบบพิกเซล</h3>
+        <p>ระบายช่องบนตาราง 12–128 ช่อง แล้วเลือกได้ว่าจะเอาขอบเหลี่ยมตรงตามช่อง หรือขอบเรียบที่โปรแกรมเกลี่ยเป็นเส้นโค้งให้</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 13-.654-4.736a4 4 0 0 0-2.756-3.266l-9.163-2.9a2 2 0 0 0-2.017.493l-.82.819a2 2 0 0 0-.492 2.017l2.9 9.163a4 4 0 0 0 3.266 2.756L13 18"/><path d="M18.648 12.352a1.205 1.205 0 0 1 1.704 0l1.296 1.296a1.205 1.205 0 0 1 0 1.704l-6.296 6.296a1.205 1.205 0 0 1-1.704 0l-1.296-1.296a1.205 1.205 0 0 1 0-1.704z"/><path d="m3 3 6.586 6.586"/><circle cx="11" cy="11" r="2"/></svg></div>
+        <h3>แก้รูปแบบเส้น</h3>
+        <p>สำหรับคนที่ถนัดเวกเตอร์: ปากกา จุดโค้ง/มุม รวม เจาะ พลิก หมุน วาง SVG จากคลิปบอร์ด พร้อมตัวอย่าง 16–48px ทันที</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m8 11 4 4 4-4"/><path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/></svg></div>
+        <h3>นำเข้าได้ทุกแบบ</h3>
+        <p>SVG ทั้งไฟล์และโฟลเดอร์ ไฟล์ zip ฟอนต์ TTF OTF WOFF WOFF2 และ selection.json ชุดอื่น ไอคอนแบบเส้นแปลงเป็นรูปทึบให้เอง</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg></div>
+        <h3>แปลงภาพเป็นไอคอน</h3>
+        <p>ลากไฟล์ PNG JPG WebP มาวาง ปรับเกณฑ์ขาวดำ ความละเอียด และกลับสี แล้วได้ไอคอนแบบเส้นทันที ไม่ต้องใช้ AI</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></svg></div>
+        <h3>AI ช่วยได้ (ไม่บังคับ)</h3>
+        <p>ผ่าน OpenRouter: ให้ AI ดูไอคอนแล้วเสนอชื่อและคำค้นไทย/อังกฤษ หรือพิมพ์คำอธิบายให้วาดไอคอนหลายแบบมาเลือก</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/></svg></div>
+        <h3>เปรียบเทียบรูป</h3>
+        <p>บอกได้ว่าสองไอคอนขนาดเท่ากันไหม ตำแหน่งตรงกันไหม ซ้อนทับพอดีไหม ทั้งทีละคู่และทั้งชุด แล้วปรับให้ตรงได้ในคลิกเดียว</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/></svg></div>
+        <h3>Build ตรวจ แล้วนำไปใช้</h3>
+        <p>สร้าง WOFF2 + TTF + CSS ได้ไฟล์เดิมทุกไบต์ ตรวจเทียบกับฟอนต์ที่ใช้อยู่ก่อน แล้วแทนเฉพาะช่วงที่สร้างอัตโนมัติใน CSS ของโปรเจ็ค</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10l-3.1-3.1a2 2 0 0 0-2.814.014L6 21"/><path d="m14 19 3 3v-5.5"/><path d="m17 22 3-3"/><circle cx="9" cy="9" r="2"/></svg></div>
+        <h3>ส่งออกเป็นภาพ</h3>
+        <p>ไอคอนทีละตัวเป็น SVG, PNG 16–512px หรือ ICO หลายขนาดในไฟล์เดียว เลือกสี พื้นโปร่งใส เว้นขอบ และตั้งชื่อไฟล์ได้</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/><path d="m16 16-1.9-1.9"/></svg></div>
+        <h3>สแกนการใช้งาน</h3>
+        <p>หาว่าไอคอนแต่ละตัวถูกใช้ที่ไหนในโปรเจ็ค (ไฟล์และบรรทัด) ไอคอนที่ไม่พบที่ใช้เห็นได้ทันที และเตือนก่อนลบตัวที่ยังใช้อยู่</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="pixel">
+  <div class="wrap">
+    <div class="feature">
+      <div>
+        <p class="kicker">วาดแบบพิกเซล</p>
+        <h2>ระบายเป็นช่อง โปรแกรมแปลงเป็นเส้นให้</h2>
+        <p>การวาดเวกเตอร์ต้องจัดจุดและ handle ทีละตัว Kanok ให้วาดแบบภาพพิกเซลแทน แล้วเห็นผลที่เป็นเส้นจริงทันทีทางขวา</p>
+        <ul>
+          <li>เครื่องมือ: ดินสอ <kbd>B</kbd> ยางลบ <kbd>E</kbd> เส้นตรง <kbd>L</kbd> สี่เหลี่ยม <kbd>R</kbd> วงรี <kbd>O</kbd> ถังเท <kbd>G</kbd>
+            · ปุ่มซ้ายระบาย ปุ่มขวาลบ</li>
+          <li>วาดสมมาตรซ้าย-ขวา <kbd>M</kbd> หมุน <kbd>[</kbd> <kbd>]</kbd> กลับด้าน <kbd>H</kbd> <kbd>V</kbd> กลับสี <kbd>I</kbd> ลูกศรเลื่อนทั้งภาพ</li>
+          <li><b>ปรับขนาดรูปจริง</b> <kbd>S</kbd> 10–800% หรือพอดีกรอบ ไม่ใช่แค่ซูม — ย่อแล้วเส้นหนาหนึ่งช่องไม่ขาด</li>
+          <li><b>ขอบเหลี่ยม</b> ตรงตามช่องทุกจุด หรือ <b>ขอบเรียบ</b> เส้นทแยงตรง วงกลมเนียน มุมของรูปเหลี่ยมยังคม ปรับความเรียบได้ 6 ระดับ</li>
+          <li>แก้ไอคอนเดิมได้ด้วย: รูปเดิมถูกแปลงเป็นช่องและแสดงจาง ๆ ไว้วาดทับ ตัวแก้แบบเส้นยังอยู่ครบสำหรับงานละเอียด</li>
+        </ul>
+      </div>
+      <figure><img src="img/pixel.png" width="2360" height="1560" loading="lazy"
+        alt="ตัววาดแบบพิกเซล: ไอคอนดวงอาทิตย์บนตาราง 48 × 48 ช่อง และผลแบบขอบเรียบทางขวา"></figure>
+    </div>
+
+    <div class="feature flip">
+      <div>
+        <p class="kicker">แก้รูปแบบเส้น</p>
+        <h2>ตัวแก้เวกเตอร์สำหรับคนที่ถนัด</h2>
+        <ul>
+          <li>เลือก <kbd>V</kbd> ลากจุดและ handle จับตาราง · ปากกา <kbd>P</kbd> คลิกเป็นมุม คลิกแล้วลากเป็นโค้ง · สี่เหลี่ยม วงรี</li>
+          <li>รวม (ลบเส้นซ้อนโดยรูยังเป็นรู) เจาะ ส่วนที่ซ้อน กลับทิศ พลิก หมุน 90° จัดกลาง</li>
+          <li>วาง SVG หรือ path data จากคลิปบอร์ด และหยิบรูปจากไอคอนอื่นมาประกอบ</li>
+          <li>กรอบ em เส้นฐาน และความกว้าง วาดตามที่ฟอนต์วางจริง ตัวอย่าง 16–48px อัปเดตทันที</li>
+        </ul>
+      </div>
+      <figure><img src="img/editor.png" width="2360" height="1560" loading="lazy"
+        alt="ตัวแก้รูปแบบเส้น: จุดและ handle ของไอคอนปากกา พร้อมเครื่องมือด้านซ้าย"></figure>
+    </div>
+
+    <div class="feature">
+      <div>
+        <p class="kicker">เปรียบเทียบรูป</p>
+        <h2>ขนาดเท่ากันไหม ตรงกันไหม ซ้อนพอดีไหม</h2>
+        <ul>
+          <li>ทีละคู่: เลือก A กับ B จากชุดนี้หรือจากไฟล์ (ฟอนต์ selection.json SVG zip) ดูแบบซ้อนโปร่ง ส่วนต่าง หรือวางข้างกัน</li>
+          <li>ผลเทียบเป็นตัวเลข: ขนาดกรอบรูป ระยะกึ่งกลาง ส่วนที่ทับกัน น้ำหนักภาพ และความกว้างตัวอักษร</li>
+          <li>ปรับ A ให้ตรงกับ B ได้ทั้งขนาดและตำแหน่ง รักษาสัดส่วนหรือยืดให้พอดี — ย้อนกลับได้</li>
+          <li>ทั้งชุด: เทียบทุกไอคอนกับฟอนต์อีกชุด จับคู่ด้วย codepoint หรือชื่อ เรียงตัวที่ต่างมากสุดขึ้นก่อน</li>
+        </ul>
+      </div>
+      <figure><img src="img/compare.png" width="2392" height="1520" loading="lazy"
+        alt="หน้าต่างเปรียบเทียบรูป: วงกลมซ้อนกับวงกลมมีเครื่องหมายถูก พร้อมผลเทียบขนาด ตำแหน่ง และส่วนที่ทับกัน"></figure>
+    </div>
+
+    <div class="feature flip">
+      <div>
+        <p class="kicker">ส่งออก</p>
+        <h2>SVG PNG ICO จากไอคอนเดียวหรือทั้งชุด</h2>
+        <ul>
+          <li>PNG หลายขนาดพร้อมกัน (16–512px) และ ICO ที่วาดแยกทุกขนาด (16–256px) ไม่ใช่ย่อจากภาพใหญ่</li>
+          <li>สีรูป พื้นโปร่งใสหรือใส่สี กรอบเท่ากันทุกตัวหรือตัดพอดีรูป เว้นขอบ</li>
+          <li>ตั้งชื่อไฟล์ตามคลาส ชื่อ หรือ codepoint และจำค่าที่ใช้ล่าสุด</li>
+        </ul>
+      </div>
+      <figure><img src="img/export.png" width="1720" height="1246" loading="lazy"
+        alt="หน้าต่างส่งออก: เลือกชนิดไฟล์ ขนาด สี และโฟลเดอร์ปลายทาง พร้อมตัวอย่างภาพ"></figure>
+    </div>
+  </div>
+</section>
+
+<section id="principles" class="alt">
+  <div class="wrap narrow">
+    <p class="kicker">หลักการ</p>
+    <h2>ปลอดภัยกับเว็บที่ใช้งานอยู่</h2>
+    <ul class="steps">
+      <li><b>ต้นฉบับมีที่เดียว</b> คือ <code>selection.json</code> ฟอนต์และ CSS สร้างจากไฟล์นี้เสมอ</li>
+      <li><b>ผลลัพธ์มีแค่ที่เบราว์เซอร์ปัจจุบันใช้</b>: <code>.woff2</code> สำหรับเว็บ <code>.ttf</code> สำหรับโปรแกรมและเซิร์ฟเวอร์ และ CSS
+        ที่มีแค่ <code>@font-face</code> กับ <code>.icon-ชื่อ:before</code></li>
+      <li><b>codepoint เดิมไม่เปลี่ยน</b> ไอคอนใหม่ต่อท้าย และไม่เอา codepoint ที่ลบแล้วกลับมาใช้ — หน้าเว็บเดิมจึงไม่พัง</li>
+      <li><b>build ซ้ำได้ไฟล์เดิมทุกไบต์</b> ค่า cache-bust ใน CSS เปลี่ยนเฉพาะเมื่อฟอนต์เปลี่ยนจริง</li>
+      <li><b>การนำไปใช้เป็นขั้นตอนแยก</b> ตรวจเทียบกับฟอนต์ที่ใช้อยู่ก่อน แสดงสิ่งที่จะเปลี่ยน แล้วแทนเฉพาะช่วง
+        <code>/* BEGIN kanok … */</code> ใน CSS กฎที่เขียนมือนอกช่วงไม่ถูกแตะ</li>
+    </ul>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap narrow">
+    <p class="kicker">ติดตั้ง</p>
+    <h2>ติดตั้งด้วยแพ็กเกจ .deb</h2>
+    <p>ดาวน์โหลด <a href="https://github.com/goragodwiriya/kanok/releases/download/v1.0.0/kanok_1.0.0_amd64.deb">kanok_1.0.0_amd64.deb</a>
+      (รุ่นอื่นดูที่ <a href="https://github.com/goragodwiriya/kanok/releases">Releases</a>) แล้วติดตั้ง:</p>
+<pre><code>sudo apt install ./kanok_1.0.0_amd64.deb</code></pre>
+    <p>เปิดจากเมนูโปรแกรม (หมวดกราฟิก) ชื่อ <b>Kanok</b> หรือพิมพ์ <code>kanok</code> ใน terminal
+      · แพ็กเกจรวม Python และ Qt ไว้ในตัวที่ <code>/usr/lib/kanok</code> ไม่ยุ่งกับ Python ของระบบ
+      · ถอนด้วย <code>sudo apt remove kanok</code></p>
+
+    <h3>ติดตั้งจากซอร์สโค้ด</h3>
+    <p>ไม่ต้องใช้ sudo ต้องมี Python 3.10 ขึ้นไป (ถ้ามี <a href="https://docs.astral.sh/uv/">uv</a> จะใช้ uv)</p>
+<pre><code>git clone https://github.com/goragodwiriya/kanok.git
+cd kanok
+./install.sh
+bin/kanok</code></pre>
+    <p><code>install.sh</code> สร้าง venv ที่ <code>~/.local/share/kanok/venv</code> และเพิ่มในเมนูโปรแกรม (รันซ้ำเพื่ออัปเดตได้)
+      แล้ว <code>bin/kanok</code> เปิดโปรแกรม</p>
+    <p>สร้างแพ็กเกจ .deb เอง: <code>python3 packaging/build_deb.py</code></p>
+  </div>
+</section>
+
+<section id="cli" class="alt">
+  <div class="wrap narrow">
+    <p class="kicker">บรรทัดคำสั่ง</p>
+    <h2>ใช้ในสคริปต์หรือ CI ได้</h2>
+    <p>ทุกขั้นตอนหลักสั่งจาก terminal ได้โดยไม่เปิดหน้าต่าง</p>
+    <div class="table-wrap">
+    <table>
+      <tr><th>คำสั่ง</th><th>ทำอะไร</th></tr>
+      <tr><td><code>kanok [selection.json]</code></td><td>เปิดหน้าต่างโปรแกรม</td></tr>
+      <tr><td><code>kanok new my.json --family my-icons --prefix mi-</code></td><td>สร้างชุดไอคอนใหม่</td></tr>
+      <tr><td><code>kanok add my.json icons/ pack.zip logo.svg -o my.json</code></td><td>นำเข้าไอคอนจาก SVG โฟลเดอร์ zip ฟอนต์ หรือ selection.json</td></tr>
+      <tr><td><code>kanok info my.json</code></td><td>สรุปข้อมูลและปัญหาของชุด</td></tr>
+      <tr><td><code>kanok preview my.json -o my.html</code></td><td>หน้า HTML แสดงไอคอนทั้งชุด</td></tr>
+      <tr><td><code>kanok build my.json -o output</code></td><td>สร้าง WOFF2 + TTF + CSS</td></tr>
+      <tr><td><code>kanok verify my.json --ref-font old.ttf</code></td><td>build แล้วเทียบกับฟอนต์ที่ใช้อยู่ (มี error = exit 1)</td></tr>
+      <tr><td><code>kanok deploy my.json --css fonts.css [--yes]</code></td><td>แสดงสิ่งที่จะเปลี่ยน แล้วเขียนฟอนต์และแทนช่วงใน CSS เมื่อใส่ <code>--yes</code></td></tr>
+      <tr><td><code>kanok export my.json -o pictures --png 32 --ico 16</code></td><td>ส่งออกไอคอนเป็น SVG PNG ICO</td></tr>
+    </table>
+    </div>
+    <p>ตัวเลือกทั้งหมด: <code>kanok &lt;คำสั่ง&gt; --help</code> หรือ <code>man kanok</code></p>
+  </div>
+</section>
+
+<section id="shortcuts">
+  <div class="wrap narrow">
+    <p class="kicker">คีย์ลัด</p>
+    <h2>คีย์ลัดที่ใช้บ่อย</h2>
+    <div class="table-wrap">
+    <table>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>I</kbd></td><td>นำเข้า (หรือลากไฟล์มาวาง)</td><td><kbd>F5</kbd></td><td>สแกนการใช้งาน</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd></td><td>วาดไอคอนใหม่แบบพิกเซล</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td>แก้ไอคอนที่เลือกแบบพิกเซล</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>E</kbd></td><td>แก้รูปแบบเส้น</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd></td><td>วาดไอคอนใหม่แบบเส้น</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd></td><td>แปลงภาพเป็นไอคอน</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd></td><td>เปรียบเทียบรูป</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd></td><td>Build</td><td><kbd>Ctrl</kbd>+<kbd>T</kbd></td><td>ตรวจเทียบของเดิม</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd></td><td>ส่งออกเป็นภาพ</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>ย้อนกลับ</td></tr>
+    </table>
+    </div>
+  </div>
+</section>
+
+<section id="faq" class="alt">
+  <div class="wrap narrow">
+    <p class="kicker">คำถามที่พบบ่อย</p>
+    <h2>คำถาม</h2>
+    <details>
+      <summary>ใช้กับฟอนต์ไอคอนที่มีอยู่แล้วได้ไหม</summary>
+      <p>ได้ เปิด <code>selection.json</code> ที่มีอยู่ได้ตรง ๆ หรือสร้างชุดใหม่แล้วนำเข้าฟอนต์ (TTF OTF WOFF WOFF2) พร้อมอ่านชื่อไอคอนจาก CSS
+        ที่มากับฟอนต์ ไฟล์ <code>selection.json</code> ใช้รูปแบบเดียวกับ IcoMoon จึงยังเปิดในเว็บนั้นได้ตามเดิม</p>
+    </details>
+    <details>
+      <summary>ต้องต่ออินเทอร์เน็ตไหม</summary>
+      <p>ไม่ต้อง ทุกอย่างทำงานในเครื่อง ยกเว้นความสามารถ AI ที่เลือกเปิดเองและต้องใส่ API key ของ OpenRouter</p>
+    </details>
+    <details>
+      <summary>API key ของ AI เก็บที่ไหน ส่งอะไรออกไปบ้าง</summary>
+      <p>เก็บที่ <code>~/.config/kanok/ai.json</code> สิทธิ์ 600 อ่านได้เฉพาะผู้ใช้ ส่งไปแค่ภาพหรือเส้นของไอคอนกับคำอธิบายที่พิมพ์
+        ผลของ AI เป็นร่างเสมอ ไม่เข้าชุดไอคอนจนกว่าจะกดใช้ และย้อนกลับได้</p>
+    </details>
+    <details>
+      <summary>ทำไมไม่สร้าง EOT SVG font หรือ WOFF</summary>
+      <p>เบราว์เซอร์ปัจจุบันทุกตัวใช้ WOFF2 ได้ ไฟล์รูปแบบเก่าเพิ่มขนาดและงานดูแลโดยไม่มีผู้ใช้จริง Kanok จึงสร้างแค่ WOFF2 และ TTF</p>
+    </details>
+    <details>
+      <summary>ใช้บน Windows หรือ macOS ได้ไหม</summary>
+      <p>ตอนนี้ทดสอบและแจกแพ็กเกจเฉพาะ Linux (amd64) ตัวโปรแกรมเขียนด้วย Python และ Qt จึงมีโอกาสรันจากซอร์สบนระบบอื่นได้ แต่ยังไม่ได้ทดสอบ</p>
+    </details>
+    <details>
+      <summary>ชื่อ Kanok มาจากไหน</summary>
+      <div class="name-note">
+        <span class="mark">กนก</span>
+        <p>มาจาก “ลายกนก” ลายไทยที่ประกอบจากเส้นโค้งเรียบง่ายซ้ำกันเป็นจังหวะ — เหมือนไอคอนที่ดี ที่ใช้เส้นน้อยแต่สื่อความได้ชัด</p>
+      </div>
+    </details>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <p><b>Kanok</b> 1.0.0 · สัญญาอนุญาต <a href="https://github.com/goragodwiriya/kanok/blob/main/LICENSE">MIT</a>
+        · <a href="https://github.com/goragodwiriya/kanok">GitHub</a> · <a href="https://github.com/goragodwiriya/kanok/issues">แจ้งปัญหา</a></p>
+      <p>ไอคอนตัวอย่างในภาพหน้าจอจาก <a href="https://lucide.dev">Lucide</a> (ISC)</p>
+    </div>
+    <div>
+      <p>ฟอนต์ Sarabun และ Kanit (SIL OFL 1.1) · Qt for Python (LGPL-3.0) · fontTools · Pillow · vtracer</p>
+      <p><a href="en/" hreflang="en" lang="en">English version</a></p>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

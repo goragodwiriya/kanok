@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.goragodwiriya.kanok</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Kanok</name>
+  <summary>Draw, import and build icon fonts</summary>
+  <summary xml:lang="th">วาด นำเข้า และสร้างฟอนต์ไอคอน</summary>
+  <developer id="io.github.goragodwiriya">
+    <name>Goragod Wiriya</name>
+  </developer>
+  <description>
+    <p>
+      Kanok is a desktop editor for icon fonts. Draw icons on a pixel grid and let the program
+      turn them into smooth vector outlines, import SVG files, icon packs and existing fonts,
+      edit shapes, compare two sets glyph by glyph, then build WOFF2, TTF and CSS.
+    </p>
+    <p xml:lang="th">
+      Kanok เป็นโปรแกรมทำฟอนต์ไอคอนบนเดสก์ท็อป วาดไอคอนเป็นช่องพิกเซลแล้วให้โปรแกรมแปลงเป็นเส้นโค้งให้เอง
+      นำเข้า SVG ชุดไอคอน และฟอนต์ที่มีอยู่ แก้รูป เปรียบเทียบสองชุดทีละตัว แล้วสร้าง WOFF2 TTF และ CSS
+    </p>
+    <ul>
+      <li>Pixel editor up to 128 × 128 with sharp or smooth vector output</li>
+      <li>Import SVG, ZIP icon packs, TTF/OTF/WOFF/WOFF2 fonts and selection.json</li>
+      <li>Trace bitmaps into icons and generate icons with AI (optional, OpenRouter)</li>
+      <li>Compare size, position and overlap between two icons or two whole sets</li>
+      <li>Verify a new build against the font in use, then deploy fonts and CSS</li>
+      <li>Export single icons as SVG, PNG and ICO</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.goragodwiriya.kanok.desktop</launchable>
+  <url type="homepage">https://goragodwiriya.github.io/kanok/</url>
+  <url type="bugtracker">https://github.com/goragodwiriya/kanok/issues</url>
+  <url type="vcs-browser">https://github.com/goragodwiriya/kanok</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Icon set with details panel</caption>
+      <image>https://goragodwiriya.github.io/kanok/img/main-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Pixel editor</caption>
+      <image>https://goragodwiriya.github.io/kanok/img/pixel.png</image>
+    </screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>kanok</binary>
+  </provides>
+  <releases>
+    <release version="1.0.0" date="2026-12-08">
+      <description>
+        <p>First public release.</p>
+      </description>
+    </release>
+  </releases>
+</component>

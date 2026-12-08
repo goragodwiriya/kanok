@@ -1,0 +1,11 @@
+# รุ่นที่ทดสอบแล้ว ใช้ตอนสร้างแพ็กเกจ .deb (packaging/build_deb.py) — อัปเดต: uv pip freeze ของ venv ที่ผ่านชุดทดสอบ
+absl-py==2.5.1
+brotli==1.2.1
+fonttools==4.69.1
+lxml==6.2.1
+picosvg==0.23.0
+pillow==13.0.0
+pyside6-essentials==6.12.1
+shiboken6==6.12.1
+skia-pathops==0.9.2
+vtracer==1.0.0

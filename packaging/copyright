@@ -1,0 +1,130 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Kanok
+Upstream-Contact: https://github.com/goragodwiriya/kanok/issues
+Source: https://github.com/goragodwiriya/kanok
+Comment:
+ This package bundles its own Python interpreter and libraries under /usr/lib/kanok so that it
+ does not depend on the Python version of the system. The license texts shipped with each
+ bundled component are kept in /usr/lib/kanok/python/lib/python3.12/site-packages/*.dist-info/
+ and /usr/lib/kanok/python/lib/python3.12/LICENSE.txt.
+
+Files: *
+Copyright: 2026 Goragod Wiriya
+License: MIT
+
+Files: usr/lib/kanok/app/assets/fonts/Sarabun-*.ttf
+Copyright: 2018 The Sarabun Project Authors (https://github.com/cadsondemak/Sarabun)
+License: OFL-1.1
+ See /usr/lib/kanok/app/assets/fonts/OFL-Sarabun.txt
+
+Files: usr/lib/kanok/app/assets/fonts/Kanit-*.ttf
+Copyright: 2020 The Kanit Project Authors (https://github.com/cadsondemak/kanit)
+License: OFL-1.1
+ See /usr/lib/kanok/app/assets/fonts/OFL-Kanit.txt
+
+Files: usr/lib/kanok/app/assets/icons/*
+Copyright: 2026 Lucide Icons and Contributors
+License: ISC
+ See /usr/lib/kanok/app/assets/icons/LICENSE
+
+Files: usr/lib/kanok/python/*
+Copyright: 2001-2026 Python Software Foundation and the python-build-standalone contributors
+License: PSF-2.0
+ See /usr/lib/kanok/python/lib/python3.12/LICENSE.txt, which also lists the licenses of the
+ libraries linked into the interpreter (OpenSSL, libffi, zlib, SQLite, XZ, bzip2, expat, ...).
+
+Files: usr/lib/kanok/python/lib/python3.12/site-packages/PySide6/*
+       usr/lib/kanok/python/lib/python3.12/site-packages/shiboken6/*
+Copyright: The Qt Company Ltd. and other contributors
+License: LGPL-3.0-only
+ Qt for Python (PySide6) and the Qt libraries are used under the GNU Lesser General Public
+ License version 3, as dynamically linked shared libraries that can be replaced. On Debian
+ systems the full text is in /usr/share/common-licenses/LGPL-3 and
+ /usr/share/common-licenses/GPL-3. The bundled ICU libraries are under the Unicode License.
+
+Files: usr/lib/kanok/python/lib/python3.12/site-packages/fontTools/*
+Copyright: 2017 Just van Rossum and the fontTools contributors
+License: MIT
+
+Files: usr/lib/kanok/python/lib/python3.12/site-packages/brotli*
+       usr/lib/kanok/python/lib/python3.12/site-packages/_brotli*
+Copyright: 2009-2016 The Brotli Authors
+License: MIT
+
+Files: usr/lib/kanok/python/lib/python3.12/site-packages/PIL/*
+       usr/lib/kanok/python/lib/python3.12/site-packages/pillow.libs/*
+Copyright: 1995-2011 Fredrik Lundh and contributors, 2010 Jeffrey A. Clark and contributors
+License: MIT-CMU
+ The bundled image libraries (libjpeg-turbo, libpng, libtiff, libwebp, FreeType, ...) keep
+ their own licenses, listed in the pillow dist-info LICENSE file.
+
+Files: usr/lib/kanok/python/lib/python3.12/site-packages/lxml/*
+Copyright: Infrae and the lxml contributors; libxml2 and libxslt by Daniel Veillard
+License: BSD-3-Clause
+
+Files: usr/lib/kanok/python/lib/python3.12/site-packages/picosvg/*
+       usr/lib/kanok/python/lib/python3.12/site-packages/absl/*
+Copyright: Google LLC
+License: Apache-2.0
+ On Debian systems the full text is in /usr/share/common-licenses/Apache-2.0.
+
+Files: usr/lib/kanok/python/lib/python3.12/site-packages/pathops/*
+Copyright: Google LLC and the Skia authors
+License: BSD-3-Clause
+
+Files: usr/lib/kanok/python/lib/python3.12/site-packages/vtracer/*
+Copyright: Vision Cortex
+License: MIT
+
+License: MIT
+ Permission is hereby granted, free of charge, to any person obtaining a copy of this
+ software and associated documentation files (the "Software"), to deal in the Software
+ without restriction, including without limitation the rights to use, copy, modify, merge,
+ publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons
+ to whom the Software is furnished to do so, subject to the following conditions:
+ .
+ The above copyright notice and this permission notice shall be included in all copies or
+ substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+ INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+ PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE
+ FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+ DEALINGS IN THE SOFTWARE.
+
+License: MIT-CMU
+ Permission to use, copy, modify and distribute this software and its documentation for any
+ purpose and without fee is hereby granted, provided that the above copyright notice appears
+ in all copies, and that both that copyright notice and this permission notice appear in
+ supporting documentation, and that the name of the copyright holder not be used in
+ advertising or publicity pertaining to distribution of the software without specific,
+ written prior permission.
+
+License: ISC
+ Permission to use, copy, modify, and/or distribute this software for any purpose with or
+ without fee is hereby granted, provided that the above copyright notice and this permission
+ notice appear in all copies.
+
+License: OFL-1.1
+ SIL Open Font License, Version 1.1 — full text shipped next to each font.
+
+License: PSF-2.0
+ Python Software Foundation License Version 2 — full text in the file named above.
+
+License: LGPL-3.0-only
+ See /usr/share/common-licenses/LGPL-3.
+
+License: Apache-2.0
+ See /usr/share/common-licenses/Apache-2.0.
+
+License: BSD-3-Clause
+ Redistribution and use in source and binary forms, with or without modification, are
+ permitted provided that the following conditions are met: (1) redistributions of source
+ code must retain the copyright notice, this list of conditions and the following
+ disclaimer; (2) redistributions in binary form must reproduce the copyright notice, this
+ list of conditions and the following disclaimer in the documentation and/or other materials
+ provided with the distribution; (3) neither the name of the copyright holder nor the names
+ of its contributors may be used to endorse or promote products derived from this software
+ without specific prior written permission. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT
+ HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES ARE DISCLAIMED.
